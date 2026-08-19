@@ -162,6 +162,19 @@ class TestFastAPIEndpoints(unittest.TestCase):
         self.assertEqual(exp_data["label"], "misinformation")
         self.assertGreater(len(exp_data["slang_matches"]), 0)
 
+    def test_file_upload_and_german_translation(self):
+        german_text = (
+            "AUFGEDECKT: Die Lügenpresse und Systemmedien verheimlichen das Wundermittel!\n\n"
+            "Zitronensaft mit Backpulver heilt Krebs vollständig. Sofort teilen bevor es gelöscht wird!"
+        )
+        res = self.client.post("/api/upload-file", data={"raw_text": german_text, "filename": "test.txt"})
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data["overall_label"], "misinformation")
+        self.assertIn("translated_document", data)
+        self.assertIn("sentences", data)
+        self.assertGreaterEqual(len(data["sentences"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

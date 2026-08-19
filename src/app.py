@@ -1,4 +1,7 @@
-"""Interactive Web Application and REST API for Explainable Multilingual Misinformation Detection."""
+"""Interactive Web Application and REST API for Explainable Multilingual Misinformation Detection.
+
+Includes single-claim analysis and German/multilingual document upload, parsing, and English translation.
+"""
 from __future__ import annotations
 
 import json
@@ -6,19 +9,24 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import joblib
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from src.explainability.explainer import MultilingualMisinformationExplainer
+from src.features.document_translator import (
+    analyze_and_translate_document,
+    parse_uploaded_file,
+    translate_german_sentence_to_english,
+)
 from src.features.slang_lexicons import SLANG_LEXICONS
 from src.features.translator import lookup_token_meaning
 
 app = FastAPI(
     title="Explainable Multilingual Misinformation Detection",
-    description="Multilingual detection system with native slang & rhetorical explainability.",
-    version="1.1.0",
+    description="Multilingual detection system with native slang explainability and German file translator.",
+    version="1.2.0",
 )
 
 app.add_middleware(
@@ -184,6 +192,20 @@ def get_examples() -> List[Dict[str, Any]]:
     return SAMPLE_CLAIMS
 
 
+@app.get("/api/sample-files")
+def get_sample_files() -> List[Dict[str, Any]]:
+    files = []
+    dir_path = Path("data/sample_german_files")
+    if dir_path.exists():
+        for p in dir_path.glob("*.txt"):
+            files.append({
+                "filename": p.name,
+                "title": p.stem.replace("_", " ").title(),
+                "content": p.read_text(encoding="utf-8"),
+            })
+    return files
+
+
 @app.get("/api/languages")
 def get_languages() -> Dict[str, Any]:
     return {
@@ -245,6 +267,34 @@ def explain_claim(req: ClaimRequest) -> Dict[str, Any]:
     return exp
 
 
+@app.post("/api/upload-file")
+async def upload_file(
+    file: Optional[UploadFile] = File(None),
+    raw_text: Optional[str] = Form(None),
+    filename: Optional[str] = Form(None),
+) -> Dict[str, Any]:
+    if not explainer:
+        raise HTTPException(status_code=503, detail="Model is not loaded.")
+
+    content = ""
+    actual_filename = filename or "document.txt"
+
+    if file:
+        file_bytes = await file.read()
+        actual_filename = file.filename or actual_filename
+        content = parse_uploaded_file(file_bytes, actual_filename)
+    elif raw_text:
+        content = raw_text.strip()
+    else:
+        raise HTTPException(status_code=400, detail="No file or text content provided.")
+
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file contained no extractable text.")
+
+    analysis = analyze_and_translate_document(content, explainer, filename=actual_filename)
+    return analysis
+
+
 @app.get("/", response_class=HTMLResponse)
 def index() -> str:
     return """
@@ -253,7 +303,7 @@ def index() -> str:
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Explainable Multilingual Misinformation Detection</title>
+    <title>Explainable Multilingual Misinformation Detection & German File Translator</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -273,11 +323,7 @@ def index() -> str:
             --warning-amber: #f59e0b;
         }
 
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
 
         body {
             font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -291,344 +337,261 @@ def index() -> str:
             line-height: 1.6;
         }
 
-        .container {
-            max-width: 1280px;
-            margin: 0 auto;
-            padding: 28px 20px 60px;
-        }
+        .container { max-width: 1320px; margin: 0 auto; padding: 24px 20px 60px; }
 
-        header {
-            text-align: center;
-            margin-bottom: 32px;
-        }
+        header { text-align: center; margin-bottom: 24px; }
 
         .brand-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            background: rgba(59, 130, 246, 0.12);
-            border: 1px solid rgba(59, 130, 246, 0.35);
-            color: #60a5fa;
-            font-size: 13px;
-            font-weight: 700;
-            padding: 6px 18px;
-            border-radius: 9999px;
-            margin-bottom: 14px;
-            text-transform: uppercase;
-            letter-spacing: 0.6px;
+            display: inline-flex; align-items: center; gap: 8px;
+            background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.35);
+            color: #60a5fa; font-size: 13px; font-weight: 700;
+            padding: 6px 18px; border-radius: 9999px; margin-bottom: 12px;
+            text-transform: uppercase; letter-spacing: 0.6px;
         }
 
         h1 {
-            font-size: 36px;
-            font-weight: 800;
-            letter-spacing: -0.8px;
+            font-size: 34px; font-weight: 800; letter-spacing: -0.8px;
             background: linear-gradient(135deg, #ffffff 30%, #94a3b8 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            margin-bottom: 10px;
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            margin-bottom: 8px;
         }
 
-        .subtitle {
-            color: var(--text-muted);
-            font-size: 15px;
-            max-width: 760px;
-            margin: 0 auto;
+        .subtitle { color: var(--text-muted); font-size: 15px; max-width: 780px; margin: 0 auto; }
+
+        /* Navigation Mode Tabs */
+        .mode-nav {
+            display: flex; justify-content: center; gap: 12px;
+            margin: 20px 0 28px;
+        }
+
+        .mode-btn {
+            background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-color);
+            color: #d1d5db; padding: 10px 22px; border-radius: 12px;
+            font-size: 14px; font-weight: 700; cursor: pointer; transition: all 0.2s ease;
+            display: flex; align-items: center; gap: 8px;
+        }
+
+        .mode-btn.active, .mode-btn:hover {
+            background: linear-gradient(135deg, rgba(37, 99, 235, 0.35) 0%, rgba(124, 58, 237, 0.35) 100%);
+            border-color: var(--accent-blue); color: #ffffff;
+            box-shadow: 0 4px 16px rgba(37, 99, 235, 0.3);
         }
 
         .main-grid {
-            display: grid;
-            grid-template-columns: 1fr 1.15fr;
-            gap: 24px;
+            display: grid; grid-template-columns: 1fr 1.15fr; gap: 24px;
         }
 
-        @media (max-width: 980px) {
-            .main-grid {
-                grid-template-columns: 1fr;
-            }
-        }
+        @media (max-width: 980px) { .main-grid { grid-template-columns: 1fr; } }
 
         .card {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 16px;
-            padding: 24px;
-            backdrop-filter: blur(14px);
+            background: var(--bg-card); border: 1px solid var(--border-color);
+            border-radius: 16px; padding: 24px; backdrop-filter: blur(14px);
             box-shadow: 0 10px 36px rgba(0, 0, 0, 0.4);
         }
 
         .card-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
+            display: flex; align-items: center; justify-content: space-between;
             margin-bottom: 16px;
         }
 
         .card-title {
-            font-size: 18px;
-            font-weight: 700;
-            display: flex;
-            align-items: center;
-            gap: 8px;
+            font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px;
         }
 
-        .lang-tabs {
-            display: flex;
-            gap: 8px;
-            margin-bottom: 16px;
-            flex-wrap: wrap;
-        }
+        .lang-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
 
         .lang-btn {
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid var(--border-color);
-            color: var(--text-muted);
-            padding: 7px 14px;
-            border-radius: 8px;
-            font-size: 13px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s ease;
+            background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-color);
+            color: var(--text-muted); padding: 7px 14px; border-radius: 8px;
+            font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s ease;
         }
 
         .lang-btn.active, .lang-btn:hover {
-            background: rgba(59, 130, 246, 0.22);
-            border-color: var(--accent-blue);
-            color: #ffffff;
+            background: rgba(59, 130, 246, 0.22); border-color: var(--accent-blue); color: #ffffff;
         }
 
         .presets-label {
-            font-size: 12px;
-            font-weight: 700;
-            text-transform: uppercase;
-            color: var(--text-muted);
-            letter-spacing: 0.5px;
-            margin-bottom: 8px;
-            display: flex;
-            justify-content: space-between;
+            font-size: 12px; font-weight: 700; text-transform: uppercase;
+            color: var(--text-muted); letter-spacing: 0.5px; margin-bottom: 8px;
+            display: flex; justify-content: space-between;
         }
 
         .examples-scroll {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            max-height: 230px;
-            overflow-y: auto;
-            margin-bottom: 20px;
-            padding-right: 4px;
+            display: flex; flex-direction: column; gap: 8px;
+            max-height: 230px; overflow-y: auto; margin-bottom: 20px; padding-right: 4px;
         }
 
         .example-chip {
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid var(--border-color);
-            padding: 10px 14px;
-            border-radius: 10px;
-            font-size: 13px;
-            color: #d1d5db;
-            cursor: pointer;
-            text-align: left;
-            transition: all 0.2s ease;
+            background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-color);
+            padding: 10px 14px; border-radius: 10px; font-size: 13px;
+            color: #d1d5db; cursor: pointer; text-align: left; transition: all 0.2s ease;
         }
 
         .example-chip:hover {
-            background: rgba(59, 130, 246, 0.12);
-            border-color: rgba(59, 130, 246, 0.45);
+            background: rgba(59, 130, 246, 0.12); border-color: rgba(59, 130, 246, 0.45);
             transform: translateY(-1px);
         }
 
-        .chip-meta {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 4px;
-        }
-
-        .chip-title {
-            font-size: 11px;
-            color: var(--accent-blue);
-            text-transform: uppercase;
-            font-weight: 700;
-            letter-spacing: 0.4px;
-        }
-
-        .chip-category {
-            font-size: 10px;
-            background: rgba(255, 255, 255, 0.08);
-            padding: 2px 6px;
-            border-radius: 4px;
-            color: #94a3b8;
-        }
+        .chip-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+        .chip-title { font-size: 11px; color: var(--accent-blue); text-transform: uppercase; font-weight: 700; }
+        .chip-category { font-size: 10px; background: rgba(255, 255, 255, 0.08); padding: 2px 6px; border-radius: 4px; color: #94a3b8; }
 
         textarea {
-            width: 100%;
-            height: 140px;
-            background: rgba(0, 0, 0, 0.28);
-            border: 1px solid var(--border-color);
-            border-radius: 12px;
-            padding: 14px;
-            color: #ffffff;
-            font-family: inherit;
-            font-size: 15px;
-            resize: vertical;
-            outline: none;
-            transition: border-color 0.2s;
-            margin-bottom: 16px;
+            width: 100%; height: 140px; background: rgba(0, 0, 0, 0.28);
+            border: 1px solid var(--border-color); border-radius: 12px;
+            padding: 14px; color: #ffffff; font-family: inherit; font-size: 15px;
+            resize: vertical; outline: none; transition: border-color 0.2s; margin-bottom: 16px;
         }
 
-        textarea:focus {
-            border-color: var(--accent-blue);
-        }
+        textarea:focus { border-color: var(--accent-blue); }
 
         .btn-analyze {
-            width: 100%;
-            background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
-            border: none;
-            color: #ffffff;
-            font-size: 15px;
-            font-weight: 700;
-            padding: 14px;
-            border-radius: 12px;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
+            width: 100%; background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
+            border: none; color: #ffffff; font-size: 15px; font-weight: 700;
+            padding: 14px; border-radius: 12px; cursor: pointer; transition: all 0.2s ease;
+            display: flex; align-items: center; justify-content: center; gap: 10px;
             box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
         }
 
         .btn-analyze:hover {
-            opacity: 0.95;
-            transform: translateY(-1px);
-            box-shadow: 0 6px 20px rgba(37, 99, 235, 0.4);
+            opacity: 0.95; transform: translateY(-1px); box-shadow: 0 6px 20px rgba(37, 99, 235, 0.4);
+        }
+
+        /* File Upload Styles */
+        .dropzone {
+            border: 2px dashed rgba(59, 130, 246, 0.4); border-radius: 14px;
+            padding: 32px 20px; text-align: center; background: rgba(59, 130, 246, 0.04);
+            cursor: pointer; transition: all 0.2s ease; margin-bottom: 16px;
+        }
+
+        .dropzone:hover, .dropzone.dragover {
+            background: rgba(59, 130, 246, 0.1); border-color: var(--accent-blue);
+            transform: scale(1.01);
+        }
+
+        .dropzone-icon { font-size: 40px; margin-bottom: 10px; }
+        .dropzone-text { font-size: 15px; font-weight: 600; color: #f1f5f9; }
+        .dropzone-sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+        .file-status-badge {
+            background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4);
+            color: #6ee7b7; padding: 6px 12px; border-radius: 8px; font-size: 12px;
+            font-weight: 600; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 14px;
+        }
+
+        /* Dual Pane View for Documents */
+        .dual-pane {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;
+        }
+
+        @media (max-width: 860px) { .dual-pane { grid-template-columns: 1fr; } }
+
+        .pane-box {
+            background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border-color);
+            border-radius: 12px; padding: 16px; max-height: 380px; overflow-y: auto;
+        }
+
+        .pane-title {
+            font-size: 12px; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.6px; color: var(--accent-blue); margin-bottom: 10px;
+            display: flex; justify-content: space-between;
+        }
+
+        .pane-content {
+            font-size: 14px; line-height: 1.8; white-space: pre-wrap; color: #e2e8f0;
+        }
+
+        .sentence-row {
+            background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color);
+            border-radius: 10px; padding: 12px; margin-bottom: 10px;
+        }
+
+        .sentence-header {
+            display: flex; justify-content: space-between; font-size: 11px;
+            color: var(--text-muted); margin-bottom: 6px;
+        }
+
+        .sentence-german {
+            font-size: 13px; color: #cbd5e1; margin-bottom: 6px; font-style: italic;
+        }
+
+        .sentence-english {
+            font-size: 14px; color: #ffffff; font-weight: 600;
         }
 
         /* Result Styles */
-        .result-empty {
-            text-align: center;
-            padding: 80px 20px;
-            color: var(--text-muted);
-        }
+        .result-empty { text-align: center; padding: 80px 20px; color: var(--text-muted); }
 
         .verdict-banner {
-            border-radius: 12px;
-            padding: 16px 20px;
-            margin-bottom: 20px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
+            border-radius: 12px; padding: 16px 20px; margin-bottom: 20px;
+            display: flex; align-items: center; justify-content: space-between;
         }
 
         .verdict-banner.misinformation {
-            background: rgba(239, 68, 68, 0.15);
-            border: 1px solid rgba(239, 68, 68, 0.45);
-            color: #fca5a5;
+            background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5;
         }
 
         .verdict-banner.reliable {
-            background: rgba(16, 185, 129, 0.15);
-            border: 1px solid rgba(16, 185, 129, 0.45);
-            color: #6ee7b7;
+            background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.45); color: #6ee7b7;
         }
 
-        .verdict-title {
-            font-size: 20px;
-            font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
+        .verdict-title { font-size: 20px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
 
-        .risk-gauge-container {
-            margin-bottom: 22px;
-        }
+        .risk-gauge-container { margin-bottom: 22px; }
 
         .risk-labels {
-            display: flex;
-            justify-content: space-between;
-            font-size: 13px;
-            font-weight: 600;
-            margin-bottom: 6px;
+            display: flex; justify-content: space-between; font-size: 13px;
+            font-weight: 600; margin-bottom: 6px;
         }
 
         .progress-track {
-            height: 10px;
-            background: rgba(255, 255, 255, 0.08);
-            border-radius: 9999px;
-            overflow: hidden;
-            position: relative;
+            height: 10px; background: rgba(255, 255, 255, 0.08); border-radius: 9999px;
+            overflow: hidden; position: relative;
         }
 
         .progress-fill {
-            height: 100%;
-            border-radius: 9999px;
-            transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            height: 100%; border-radius: 9999px; transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
         .heatmap-box {
-            background: rgba(0, 0, 0, 0.32);
-            border: 1px solid var(--border-color);
-            border-radius: 12px;
-            padding: 16px;
-            margin-bottom: 20px;
+            background: rgba(0, 0, 0, 0.32); border: 1px solid var(--border-color);
+            border-radius: 12px; padding: 16px; margin-bottom: 20px;
         }
 
         .section-tag {
-            font-size: 12px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.6px;
-            color: #94a3b8;
-            margin-bottom: 10px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
+            font-size: 12px; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.6px; color: #94a3b8; margin-bottom: 10px;
+            display: flex; justify-content: space-between; align-items: center;
         }
 
         .interactive-hint {
-            font-size: 11px;
-            color: #60a5fa;
-            font-weight: 600;
-            text-transform: none;
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
+            font-size: 11px; color: #60a5fa; font-weight: 600;
+            text-transform: none; display: inline-flex; align-items: center; gap: 4px;
         }
 
-        .heatmap-content {
-            font-size: 16px;
-            line-height: 2.3;
-        }
+        .heatmap-content { font-size: 16px; line-height: 2.3; }
 
         .token-tag {
-            display: inline-block;
-            padding: 3px 9px;
-            margin: 3px 2px;
-            border-radius: 6px;
-            font-weight: 600;
-            transition: all 0.15s ease;
-            cursor: pointer;
-            position: relative;
+            display: inline-block; padding: 3px 9px; margin: 3px 2px;
+            border-radius: 6px; font-weight: 600; transition: all 0.15s ease;
+            cursor: pointer; position: relative;
         }
 
         .token-tag:hover {
-            transform: translateY(-2px) scale(1.06);
-            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+            transform: translateY(-2px) scale(1.06); box-shadow: 0 4px 12px rgba(0,0,0,0.5);
             outline: 2px solid #60a5fa;
         }
 
         .token-tag.selected-token {
-            outline: 2px solid #ffffff !important;
-            box-shadow: 0 0 16px rgba(59, 130, 246, 0.8);
+            outline: 2px solid #ffffff !important; box-shadow: 0 0 16px rgba(59, 130, 246, 0.8);
             transform: scale(1.08);
         }
 
         /* Word Inspector Card */
         .inspector-panel {
             background: linear-gradient(135deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.95) 100%);
-            border: 1px solid rgba(59, 130, 246, 0.4);
-            border-radius: 12px;
-            padding: 16px;
-            margin-bottom: 20px;
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(59, 130, 246, 0.4); border-radius: 12px;
+            padding: 16px; margin-bottom: 20px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
             animation: fadeIn 0.3s ease;
         }
 
@@ -638,139 +601,62 @@ def index() -> str:
         }
 
         .inspector-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 12px;
-            padding-bottom: 8px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         }
 
-        .inspector-word {
-            font-size: 20px;
-            font-weight: 800;
-            color: #ffffff;
-            font-family: 'JetBrains Mono', monospace;
-        }
-
-        .inspector-translit {
-            font-size: 13px;
-            color: #93c5fd;
-            font-style: italic;
-            margin-left: 8px;
-        }
-
+        .inspector-word { font-size: 20px; font-weight: 800; color: #ffffff; font-family: 'JetBrains Mono', monospace; }
+        .inspector-translit { font-size: 13px; color: #93c5fd; font-style: italic; margin-left: 8px; }
         .inspector-lang-badge {
-            font-size: 11px;
-            background: rgba(59, 130, 246, 0.2);
-            color: #93c5fd;
-            border: 1px solid rgba(59, 130, 246, 0.4);
-            padding: 2px 8px;
-            border-radius: 9999px;
-            font-weight: 700;
+            font-size: 11px; background: rgba(59, 130, 246, 0.2); color: #93c5fd;
+            border: 1px solid rgba(59, 130, 246, 0.4); padding: 2px 8px; border-radius: 9999px; font-weight: 700;
         }
 
         .inspector-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 12px;
-            font-size: 13px;
+            display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 13px;
         }
 
-        @media (max-width: 600px) {
-            .inspector-grid {
-                grid-template-columns: 1fr;
-            }
-        }
+        @media (max-width: 600px) { .inspector-grid { grid-template-columns: 1fr; } }
 
         .inspector-field {
-            background: rgba(0, 0, 0, 0.25);
-            border-radius: 8px;
-            padding: 10px 12px;
+            background: rgba(0, 0, 0, 0.25); border-radius: 8px; padding: 10px 12px;
             border: 1px solid rgba(255, 255, 255, 0.05);
         }
 
         .field-label {
-            font-size: 11px;
-            font-weight: 700;
-            color: #94a3b8;
-            text-transform: uppercase;
-            letter-spacing: 0.4px;
-            margin-bottom: 4px;
+            font-size: 11px; font-weight: 700; color: #94a3b8;
+            text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px;
         }
 
-        .field-value {
-            color: #f1f5f9;
-            font-weight: 500;
-        }
+        .field-value { color: #f1f5f9; font-weight: 500; }
 
-        .slang-cards {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            margin-bottom: 20px;
-        }
+        .slang-cards { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
 
         .slang-item {
-            background: rgba(255, 255, 255, 0.03);
-            border-left: 4px solid var(--danger-red);
-            border-radius: 8px;
-            padding: 12px 14px;
+            background: rgba(255, 255, 255, 0.03); border-left: 4px solid var(--danger-red);
+            border-radius: 8px; padding: 12px 14px;
         }
 
-        .slang-item.reliable-slang {
-            border-left-color: var(--success-green);
-        }
-
-        .slang-term {
-            font-size: 15px;
-            font-weight: 700;
-            color: #ffffff;
-        }
+        .slang-item.reliable-slang { border-left-color: var(--success-green); }
+        .slang-term { font-size: 15px; font-weight: 700; color: #ffffff; }
 
         .slang-cat-badge {
-            font-size: 10px;
-            background: rgba(255, 255, 255, 0.1);
-            color: #93c5fd;
-            padding: 2px 8px;
-            border-radius: 9999px;
-            text-transform: uppercase;
-            font-weight: 700;
-            margin-left: 8px;
+            font-size: 10px; background: rgba(255, 255, 255, 0.1); color: #93c5fd;
+            padding: 2px 8px; border-radius: 9999px; text-transform: uppercase;
+            font-weight: 700; margin-left: 8px;
         }
 
-        .slang-gloss {
-            font-size: 13px;
-            color: #9ca3af;
-            margin-top: 4px;
-        }
+        .slang-gloss { font-size: 13px; color: #9ca3af; margin-top: 4px; }
 
-        .faithfulness-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 10px;
-        }
+        .faithfulness-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 
         .faith-stat {
-            background: rgba(0, 0, 0, 0.28);
-            border: 1px solid var(--border-color);
-            padding: 10px;
-            border-radius: 8px;
-            text-align: center;
+            background: rgba(0, 0, 0, 0.28); border: 1px solid var(--border-color);
+            padding: 10px; border-radius: 8px; text-align: center;
         }
 
-        .faith-stat-val {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 16px;
-            font-weight: 700;
-            color: var(--accent-blue);
-        }
-
-        .faith-stat-lbl {
-            font-size: 11px;
-            color: var(--text-muted);
-            margin-top: 2px;
-        }
+        .faith-stat-val { font-family: 'JetBrains Mono', monospace; font-size: 16px; font-weight: 700; color: var(--accent-blue); }
+        .faith-stat-lbl { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
     </style>
 </head>
 <body>
@@ -781,11 +667,22 @@ def index() -> str:
             </div>
             <h1>Explainable Multilingual Misinformation Detection</h1>
             <p class="subtitle">
-                Inspect claims across <strong>English, Hindi, Telugu, and German</strong> with subword N-gram embeddings, native slang lexicons, and <strong>interactive word-by-word English translation & meaning exploration</strong>.
+                Analyze and translate text across <strong>English, Hindi, Telugu, and German</strong>. Upload German documents for instant <strong>English translation and sentence-by-sentence credibility verification</strong>.
             </p>
+
+            <!-- Mode Navigation Switcher -->
+            <div class="mode-nav">
+                <button class="mode-btn active" id="btnModeSingle" onclick="switchMode('single')">
+                    <span>📝 Single Claim Inspector</span>
+                </button>
+                <button class="mode-btn" id="btnModeFile" onclick="switchMode('file')">
+                    <span>📁 German File Upload & Translator</span>
+                </button>
+            </div>
         </header>
 
-        <div class="main-grid">
+        <!-- VIEW 1: SINGLE CLAIM INSPECTOR -->
+        <div id="viewSingleClaim" class="main-grid">
             <!-- Left Column: Input & Presets -->
             <div class="card">
                 <div class="card-header">
@@ -805,9 +702,7 @@ def index() -> str:
                     <span>Sample Articles & Claims:</span>
                     <span id="exampleCount" style="color:var(--accent-blue);">18 available</span>
                 </div>
-                <div class="examples-scroll" id="examplesContainer">
-                    <!-- Populated via JS -->
-                </div>
+                <div class="examples-scroll" id="examplesContainer"></div>
 
                 <textarea id="claimInput" placeholder="Enter or paste any claim in Hindi, Telugu, German, or English (including native slang, WhatsApp viral forwards, or official news)..."></textarea>
 
@@ -832,21 +727,272 @@ def index() -> str:
                 </div>
             </div>
         </div>
+
+        <!-- VIEW 2: GERMAN FILE UPLOAD & DOCUMENT TRANSLATOR -->
+        <div id="viewFileTranslator" style="display:none;">
+            <div class="card" style="margin-bottom:24px;">
+                <div class="card-header">
+                    <div class="card-title">📁 Upload German Document (.txt, .pdf, .csv, .json, .md)</div>
+                    <span style="font-size:12px; color:#60a5fa;">Automatic English Translation & Misinfo Audit</span>
+                </div>
+
+                <div class="presets-label">Quick-load sample German test files:</div>
+                <div style="display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap;" id="sampleFilesContainer">
+                    <!-- Populated via JS -->
+                </div>
+
+                <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+                    <div class="dropzone-icon">📄</div>
+                    <div class="dropzone-text">Click or Drag & Drop German Document Here</div>
+                    <div class="dropzone-sub">Supports .TXT, .PDF, .CSV, .JSON, .MD files</div>
+                    <input type="file" id="fileInput" style="display:none;" accept=".txt,.pdf,.csv,.json,.md" onchange="handleFileSelected(event)">
+                </div>
+
+                <div id="fileSelectedInfo" style="display:none;">
+                    <div class="file-status-badge">
+                        <span>✓ Loaded File: <strong id="selectedFileName">document.txt</strong></span>
+                    </div>
+                </div>
+
+                <textarea id="fileRawTextInput" placeholder="Or paste full German text/article here directly for English translation & verification..." style="height:120px;"></textarea>
+
+                <button class="btn-analyze" id="btnAnalyzeFile" onclick="analyzeDocument()">
+                    <span>🌐 Translate to English & Verify Document</span>
+                </button>
+            </div>
+
+            <!-- Document Results Section -->
+            <div class="card" id="docResultsCard" style="display:none;">
+                <div class="card-header">
+                    <div class="card-title">📑 Bilingual Document Translation & Credibility Audit</div>
+                    <span id="docStatusTag" style="font-size:12px; color:var(--text-muted);">Completed</span>
+                </div>
+
+                <div id="docResultsBody">
+                    <!-- Populated dynamically -->
+                </div>
+            </div>
+        </div>
     </div>
 
     <script>
         let allExamples = [];
+        let sampleGermanFiles = [];
         let currentLang = 'all';
         let currentExplanationData = null;
+        let currentUploadedFile = null;
 
         async function loadInitialData() {
             try {
                 const res = await fetch('/api/examples');
                 allExamples = await res.json();
                 renderExamples();
+
+                const fRes = await fetch('/api/sample-files');
+                sampleGermanFiles = await fRes.json();
+                renderSampleFiles();
             } catch (err) {
-                console.error("Failed to load examples", err);
+                console.error("Failed to load initial data", err);
             }
+        }
+
+        function switchMode(mode) {
+            const btnSingle = document.getElementById('btnModeSingle');
+            const btnFile = document.getElementById('btnModeFile');
+            const viewSingle = document.getElementById('viewSingleClaim');
+            const viewFile = document.getElementById('viewFileTranslator');
+
+            if (mode === 'single') {
+                btnSingle.classList.add('active');
+                btnFile.classList.remove('active');
+                viewSingle.style.display = 'grid';
+                viewFile.style.display = 'none';
+            } else {
+                btnSingle.classList.remove('active');
+                btnFile.classList.add('active');
+                viewSingle.style.display = 'none';
+                viewFile.style.display = 'block';
+            }
+        }
+
+        function renderSampleFiles() {
+            const container = document.getElementById('sampleFilesContainer');
+            container.innerHTML = '';
+            sampleGermanFiles.forEach((sf, i) => {
+                const btn = document.createElement('button');
+                btn.className = 'lang-btn';
+                btn.innerHTML = `🇩🇪 ${sf.title}`;
+                btn.onclick = () => {
+                    document.getElementById('fileRawTextInput').value = sf.content;
+                    document.getElementById('selectedFileName').innerText = sf.filename;
+                    document.getElementById('fileSelectedInfo').style.display = 'block';
+                    analyzeDocument();
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        function handleFileSelected(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            currentUploadedFile = file;
+            document.getElementById('selectedFileName').innerText = file.name;
+            document.getElementById('fileSelectedInfo').style.display = 'block';
+
+            // If text file, preview in textarea
+            if (file.name.endsWith('.txt') || file.name.endsWith('.md')) {
+                const reader = new FileReader();
+                reader.onload = function(evt) {
+                    document.getElementById('fileRawTextInput').value = evt.target.result;
+                };
+                reader.readAsText(file);
+            }
+        }
+
+        // Drag and drop handlers
+        const dropzone = document.getElementById('dropzone');
+        dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+        dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+        dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('dragover');
+            if (e.dataTransfer.files.length > 0) {
+                document.getElementById('fileInput').files = e.dataTransfer.files;
+                handleFileSelected({ target: { files: e.dataTransfer.files } });
+            }
+        });
+
+        async function analyzeDocument() {
+            const btn = document.getElementById('btnAnalyzeFile');
+            const rawText = document.getElementById('fileRawTextInput').value.trim();
+            const docCard = document.getElementById('docResultsCard');
+            const docBody = document.getElementById('docResultsBody');
+
+            btn.disabled = true;
+            btn.innerHTML = '<span>⏳ Translating German to English & auditing claims...</span>';
+
+            const formData = new FormData();
+            if (currentUploadedFile) {
+                formData.append('file', currentUploadedFile);
+            } else if (rawText) {
+                formData.append('raw_text', rawText);
+                formData.append('filename', 'german_article.txt');
+            } else {
+                alert('Please upload a file or paste German text.');
+                btn.disabled = false;
+                btn.innerHTML = '<span>🌐 Translate to English & Verify Document</span>';
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/upload-file', {
+                    method: 'POST',
+                    body: formData,
+                });
+
+                if (!res.ok) throw new Error('Document translation failed');
+                const data = await res.json();
+                renderDocumentResults(data);
+                docCard.style.display = 'block';
+                docCard.scrollIntoView({ behavior: 'smooth' });
+            } catch (err) {
+                alert('Error: ' + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<span>🌐 Translate to English & Verify Document</span>';
+            }
+        }
+
+        function renderDocumentResults(data) {
+            const body = document.getElementById('docResultsBody');
+            const isMisinfo = data.overall_label === 'misinformation';
+            const bannerClass = isMisinfo ? 'misinformation' : 'reliable';
+            const riskPct = Math.round(data.overall_risk_score * 100);
+
+            // Sentence rows
+            let rowsHtml = '';
+            data.sentences.forEach(s => {
+                const sMis = s.label === 'misinformation';
+                const tagColor = sMis ? '#ef4444' : '#10b981';
+                rowsHtml += `
+                    <div class="sentence-row" style="border-left: 4px solid ${tagColor};">
+                        <div class="sentence-header">
+                            <span>SENTENCE #${s.sentence_num}</span>
+                            <span style="color:${tagColor}; font-weight:700;">${s.label.toUpperCase()} (${Math.round(s.risk_score * 100)}% Risk)</span>
+                        </div>
+                        <div class="sentence-german">🇩🇪 Original: ${s.original_german}</div>
+                        <div class="sentence-english">🇬🇧 Translation: ${s.translated_english}</div>
+                        <div style="font-size:12px; color:#94a3b8; margin-top:4px;">${s.summary}</div>
+                    </div>
+                `;
+            });
+
+            // Slang badges
+            let slangHtml = '';
+            if (data.slang_summary && data.slang_summary.length > 0) {
+                data.slang_summary.forEach(m => {
+                    const isRel = m.polarity === 'reliable';
+                    slangHtml += `
+                        <div class="slang-item ${isRel ? 'reliable-slang' : ''}">
+                            <div>
+                                <span class="slang-term">${m.term}</span>
+                                <span class="slang-cat-badge">${m.category.replace(/_/g, ' ')}</span>
+                            </div>
+                            <div class="slang-gloss">${m.gloss}</div>
+                        </div>
+                    `;
+                });
+            } else {
+                slangHtml = '<div style="color:var(--text-muted); font-size:13px;">No explicit fake news slang markers identified in this document.</div>';
+            }
+
+            body.innerHTML = `
+                <div class="verdict-banner ${bannerClass}">
+                    <div>
+                        <div class="verdict-title">Overall Assessment: ${data.overall_label}</div>
+                        <div style="font-size:13px; opacity:0.9; margin-top:2px;">
+                            Analyzed ${data.sentence_count} sentence(s) in "${data.filename}".
+                        </div>
+                    </div>
+                    <div style="font-size:22px; font-weight:800; font-family:'JetBrains Mono', monospace;">
+                        ${riskPct}% Risk
+                    </div>
+                </div>
+
+                <!-- Dual-Pane Side by Side -->
+                <div class="dual-pane">
+                    <div class="pane-box">
+                        <div class="pane-title">
+                            <span>🇩🇪 Original German Document</span>
+                            <span style="font-size:10px; color:#94a3b8;">${data.sentence_count} Sentences</span>
+                        </div>
+                        <div class="pane-content">${data.original_full_text}</div>
+                    </div>
+                    <div class="pane-box">
+                        <div class="pane-title">
+                            <span>🇬🇧 Full English Translation</span>
+                            <span style="font-size:10px; color:#60a5fa;">Auto-Translated</span>
+                        </div>
+                        <div class="pane-content" style="color:#60a5fa;">${data.translated_document}</div>
+                    </div>
+                </div>
+
+                <div style="margin-bottom:20px;">
+                    <div class="section-tag">
+                        <span>Sentence-by-Sentence Breakdown & Verification</span>
+                    </div>
+                    ${rowsHtml}
+                </div>
+
+                <div>
+                    <div class="section-tag">
+                        <span>Extracted German Rhetorical & Slang Triggers (${data.slang_summary.length})</span>
+                    </div>
+                    <div class="slang-cards">
+                        ${slangHtml}
+                    </div>
+                </div>
+            `;
         }
 
         function filterLanguage(lang, btn) {
@@ -908,9 +1054,7 @@ def index() -> str:
                     body: JSON.stringify({ text, language: currentLang === 'all' ? null : currentLang })
                 });
 
-                if (!res.ok) {
-                    throw new Error('Analysis failed');
-                }
+                if (!res.ok) throw new Error('Analysis failed');
 
                 const data = await res.json();
                 currentExplanationData = data;
@@ -928,13 +1072,9 @@ def index() -> str:
         function selectWord(idx) {
             if (!currentExplanationData || !currentExplanationData.token_attributions[idx]) return;
 
-            // Highlight tag
             document.querySelectorAll('.token-tag').forEach((el, i) => {
-                if (i === idx) {
-                    el.classList.add('selected-token');
-                } else {
-                    el.classList.remove('selected-token');
-                }
+                if (i === idx) el.classList.add('selected-token');
+                else el.classList.remove('selected-token');
             });
 
             const t = currentExplanationData.token_attributions[idx];
@@ -1058,9 +1198,7 @@ def index() -> str:
                 </div>
 
                 <!-- Word Inspector Card -->
-                <div class="inspector-panel" id="wordInspectorBox" style="display:none;">
-                    <!-- Populated dynamically when clicking a word -->
-                </div>
+                <div class="inspector-panel" id="wordInspectorBox" style="display:none;"></div>
 
                 <div style="margin-bottom:20px;">
                     <div class="section-tag">
@@ -1092,9 +1230,7 @@ def index() -> str:
                 </div>
             `;
 
-            // Auto-select the top salient token to immediately show the translation inspector
             if (data.token_attributions.length > 0) {
-                // Find top salient index
                 let maxIdx = 0;
                 let maxSalience = -1;
                 data.token_attributions.forEach((t, i) => {
