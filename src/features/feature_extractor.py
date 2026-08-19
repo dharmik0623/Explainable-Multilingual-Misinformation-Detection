@@ -14,9 +14,17 @@ from sklearn.pipeline import FeatureUnion, Pipeline
 from src.data.normalizer import normalize_text, tokenize_multilingual
 from src.features.slang_lexicons import SLANG_LEXICONS, match_slang_in_text
 
+# Explicit debunking and negation keywords across languages
+DEBUNK_NEGATION_KEYWORDS = {
+    "en": ["debunk", "debunked", "debunks", "false", "fake", "hoax", "untrue", "refuted", "myth", "no evidence", "clarified", "denied", "advisory", "warns against"],
+    "de": ["widerlegt", "falsch", "falschmeldung", "mythos", "kein nachweis", "unwahr", "widerlegen", "entkräftet", "dementiert", "gutachten", "stellungnahme"],
+    "hi": ["फर्जी", "भ्रामक", "गलत", "तथ्यहीन", "तथ्य जांच", "खंडन", "स्पष्ट किया", "दावा गलत", "अफवाह है"],
+    "te": ["అవాస్తవం", "నకిలీ", "తప్పు", "ఖండించింది", "ఫ్యాక్ట్ చెక్", "ధృవీకరించింది", "వదంతులు"],
+}
+
 
 class SlangLinguisticFeatureExtractor(BaseEstimator, TransformerMixin):
-    """Extract dense linguistic, slang, and rhetorical feature vectors from text."""
+    """Extract dense linguistic, slang, debunking, and rhetorical feature vectors from text."""
 
     def __init__(self, languages: Sequence[str] | None = None) -> None:
         self.languages = list(languages) if languages else ["en", "hi", "te", "de"]
@@ -28,6 +36,7 @@ class SlangLinguisticFeatureExtractor(BaseEstimator, TransformerMixin):
         features_list: List[List[float]] = []
         for raw_text in X:
             text = normalize_text(str(raw_text), preserve_case=True)
+            text_lower = text.lower()
             tokens = tokenize_multilingual(text)
             token_count = max(len(tokens), 1)
             char_count = max(len(text), 1)
@@ -55,7 +64,17 @@ class SlangLinguisticFeatureExtractor(BaseEstimator, TransformerMixin):
                 + cat_counts["miracle_pseudoscience"]
             )
             total_reliable_cues = cat_counts["reliable_verification_markers"]
-            net_slang_polarity = float(total_misinfo_cues - total_reliable_cues)
+
+            # Count explicit debunking and negation terms
+            debunk_count = 0
+            for lang, kws in DEBUNK_NEGATION_KEYWORDS.items():
+                for kw in kws:
+                    if kw in text_lower:
+                        debunk_count += 1
+
+            # When explicit debunk markers appear with authority cues, invert polarity strongly
+            debunk_authority_interaction = float(debunk_count * (total_reliable_cues + 1.0))
+            net_slang_polarity = float(total_misinfo_cues - (total_reliable_cues * 2.0 + debunk_count * 2.5))
 
             # Punctuation and emotional intensity cues
             excl_count = len(re.findall(r"!", text))
@@ -67,7 +86,7 @@ class SlangLinguisticFeatureExtractor(BaseEstimator, TransformerMixin):
             # Density metrics
             slang_density = len(matches) / token_count
             misinfo_density = total_misinfo_cues / token_count
-            reliable_density = total_reliable_cues / token_count
+            reliable_density = (total_reliable_cues + debunk_count) / token_count
 
             row = [
                 float(cat_counts["misinformation_triggers"]),
@@ -77,6 +96,8 @@ class SlangLinguisticFeatureExtractor(BaseEstimator, TransformerMixin):
                 float(cat_counts["reliable_verification_markers"]),
                 float(total_misinfo_cues),
                 float(total_reliable_cues),
+                float(debunk_count),
+                debunk_authority_interaction,
                 net_slang_polarity,
                 slang_density,
                 misinfo_density,

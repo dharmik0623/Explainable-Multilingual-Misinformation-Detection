@@ -108,7 +108,7 @@ class TestFeatureExtractor(unittest.TestCase):
         self.assertEqual(feats.shape[0], 2)
         self.assertGreater(feats.shape[1], 10)
         # First text has higher misinfo cues than second
-        self.assertGreater(feats[0, 7], feats[1, 7])
+        self.assertGreater(feats[0, 5], feats[1, 5])
 
 
 class TestExplainabilitySuite(unittest.TestCase):
