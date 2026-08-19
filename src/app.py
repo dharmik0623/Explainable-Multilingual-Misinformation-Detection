@@ -919,25 +919,27 @@ def index() -> str:
                     <span style="font-size:12px; color:#38bdf8; font-weight:700;">Bidirectional • Hindi • Telugu • German • English</span>
                 </div>
 
-                <div class="presets-label">Quick-try multilingual phrases:</div>
+                <div class="presets-label">Quick-try translation presets:</div>
                 <div style="display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap;" id="transPresetsContainer">
-                    <button class="lang-btn" onclick="setTranslateText('सनसनीखेज भंडाफोड़: तुरंत शेयर करें!', 'hi', 'en')">🇮🇳 Hindi: सनसनीखेज भंडाफोड़</button>
-                    <button class="lang-btn" onclick="setTranslateText('సంచలనం బట్టబయలు: తక్షణమే అందరికీ పంపండి!', 'te', 'en')">🇮🇳 Telugu: సంచలనం బట్టబయలు</button>
-                    <button class="lang-btn" onclick="setTranslateText('AUFGEDECKT: Die Lügenpresse verheimlicht das Wundermittel!', 'de', 'en')">🇩🇪 German: Lügenpresse Wundermittel</button>
-                    <button class="lang-btn" onclick="setTranslateText('Official statement confirmed by Ministry of Health.', 'en', 'hi')">🇬🇧 English ➔ Hindi</button>
-                    <button class="lang-btn" onclick="setTranslateText('Drinking boiled ginger water is a miracle cure.', 'en', 'de')">🇬🇧 English ➔ German</button>
+                    <button class="lang-btn" onclick="setTranslateText('water', 'en', 'de')">💧 'water' ➔ German (Wasser)</button>
+                    <button class="lang-btn" onclick="setTranslateText('How are you today?', 'en', 'de')">💬 'How are you today?' ➔ German</button>
+                    <button class="lang-btn" onclick="setTranslateText('Drinking hot water with lemon is good for health', 'en', 'de')">🍋 'Drinking hot water...' ➔ German</button>
+                    <button class="lang-btn" onclick="setTranslateText('water', 'en', 'hi')">💧 'water' ➔ Hindi (पानी)</button>
+                    <button class="lang-btn" onclick="setTranslateText('water', 'en', 'te')">💧 'water' ➔ Telugu (నీరు)</button>
+                    <button class="lang-btn" onclick="setTranslateText('सनसनीखेज भंडाफोड़: तुरंत शेयर करें!', 'hi', 'en')">🇮🇳 Hindi ➔ English</button>
+                    <button class="lang-btn" onclick="setTranslateText('AUFGEDECKT: Die Lügenpresse verheimlicht das Wundermittel!', 'de', 'en')">🇩🇪 German ➔ English</button>
                 </div>
 
                 <div class="translator-container">
                     <!-- Source Pane -->
                     <div class="trans-box">
                         <div class="trans-bar-top">
-                            <select class="select-lang" id="srcLangSelect">
+                            <select class="select-lang" id="srcLangSelect" onchange="executeTranslation()">
+                                <option value="en" selected>🇬🇧 English (Source)</option>
                                 <option value="auto">🌐 Auto-Detect</option>
+                                <option value="de">🇩🇪 German (Deutsch)</option>
                                 <option value="hi">🇮🇳 Hindi (हिन्दी)</option>
                                 <option value="te">🇮🇳 Telugu (తెలుగు)</option>
-                                <option value="de">🇩🇪 German (Deutsch)</option>
-                                <option value="en">🇬🇧 English</option>
                             </select>
                             <div style="display:flex; gap:8px;">
                                 <button class="btn-mic" id="btnMicTrans" onclick="toggleVoiceInput('trans')">
@@ -948,7 +950,7 @@ def index() -> str:
                                 </button>
                             </div>
                         </div>
-                        <textarea id="transInput" placeholder="Type, paste, or speak text here to translate..."></textarea>
+                        <textarea id="transInput" placeholder="Type, paste, or speak any English text here (e.g. 'water', 'hello', or full sentences)..."></textarea>
                     </div>
 
                     <!-- Swap Button -->
@@ -957,11 +959,11 @@ def index() -> str:
                     <!-- Target Pane -->
                     <div class="trans-box">
                         <div class="trans-bar-top">
-                            <select class="select-lang" id="tgtLangSelect">
+                            <select class="select-lang" id="tgtLangSelect" onchange="executeTranslation()">
+                                <option value="de" selected>🇩🇪 German (Deutsch)</option>
                                 <option value="en">🇬🇧 English</option>
                                 <option value="hi">🇮🇳 Hindi (हिन्दी)</option>
                                 <option value="te">🇮🇳 Telugu (తెలుగు)</option>
-                                <option value="de">🇩🇪 German (Deutsch)</option>
                             </select>
                             <div style="display:flex; gap:8px;">
                                 <button class="btn-speak" onclick="speakText(document.getElementById('transOutput').innerText, document.getElementById('tgtLangSelect').value)">
