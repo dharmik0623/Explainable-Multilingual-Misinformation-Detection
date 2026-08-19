@@ -1,7 +1,10 @@
 """Interactive Web Application and REST API for Explainable Multilingual Misinformation Detection.
 
-Includes single-claim analysis, German/multilingual document translation,
-and full Multilingual Speech Recognition (Voice Input) & Speech Synthesis (Audio Playback).
+Features:
+- Professional Deep Aurora & Cyber Intelligence Theme
+- Multilingual Speech AI (Voice Input & Audio Playback)
+- Single Claim Analysis & German/Multilingual Document Translation
+- Token Attribution Heatmaps & Word Translation Inspector
 """
 from __future__ import annotations
 
@@ -27,7 +30,7 @@ from src.features.translator import lookup_token_meaning
 app = FastAPI(
     title="Explainable Multilingual Misinformation Detection",
     description="Multilingual detection system with native slang explainability, German file translator, and Speech AI.",
-    version="1.3.0",
+    version="2.0.0",
 )
 
 app.add_middleware(
@@ -304,116 +307,180 @@ def index() -> str:
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Explainable Multilingual Misinformation Detection with Speech AI</title>
+    <title>VERITAS AI — Explainable Multilingual Misinformation Intelligence</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         :root {
-            --bg-primary: #0b0f19;
-            --bg-secondary: #111827;
-            --bg-card: rgba(17, 24, 39, 0.88);
-            --border-color: rgba(255, 255, 255, 0.08);
-            --border-active: #3b82f6;
-            --text-main: #f3f4f6;
-            --text-muted: #9ca3af;
-            --accent-blue: #3b82f6;
-            --accent-purple: #8b5cf6;
-            --danger-red: #ef4444;
-            --success-green: #10b981;
-            --warning-amber: #f59e0b;
+            --bg-canvas: #050811;
+            --bg-surface: #0a0f1d;
+            --bg-card: rgba(14, 22, 41, 0.75);
+            --bg-card-hover: rgba(19, 31, 58, 0.85);
+            --border-subtle: rgba(99, 102, 241, 0.15);
+            --border-glow: rgba(56, 189, 248, 0.4);
+            
+            --brand-cyan: #06b6d4;
+            --brand-blue: #3b82f6;
+            --brand-indigo: #6366f1;
+            --brand-violet: #8b5cf6;
+            --brand-magenta: #d946ef;
+            
+            --status-danger: #f43f5e;
+            --status-danger-bg: rgba(244, 63, 94, 0.12);
+            --status-danger-border: rgba(244, 63, 94, 0.35);
+            
+            --status-success: #10b981;
+            --status-success-bg: rgba(16, 185, 129, 0.12);
+            --status-success-border: rgba(16, 185, 129, 0.35);
+            
+            --status-warn: #f59e0b;
+            --text-title: #ffffff;
+            --text-body: #cbd5e1;
+            --text-muted: #94a3b8;
         }
 
         * { box-sizing: border-box; margin: 0; padding: 0; }
 
         body {
-            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-            background-color: var(--bg-primary);
-            color: var(--text-main);
+            font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+            background-color: var(--bg-canvas);
+            color: var(--text-body);
             min-height: 100vh;
             background-image: 
-                radial-gradient(at 0% 0%, rgba(59, 130, 246, 0.14) 0px, transparent 50%),
-                radial-gradient(at 100% 100%, rgba(139, 92, 246, 0.14) 0px, transparent 50%);
+                radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.12) 0%, transparent 40%),
+                radial-gradient(circle at 85% 20%, rgba(139, 92, 246, 0.15) 0%, transparent 45%),
+                radial-gradient(circle at 50% 90%, rgba(6, 182, 212, 0.08) 0%, transparent 50%),
+                linear-gradient(180deg, #050811 0%, #080d1e 100%);
             background-attachment: fixed;
             line-height: 1.6;
+            overflow-x: hidden;
         }
 
-        .container { max-width: 1320px; margin: 0 auto; padding: 24px 20px 60px; }
+        .ambient-glow {
+            position: fixed; width: 600px; height: 600px;
+            border-radius: 50%; filter: blur(120px); pointer-events: none; z-index: 0;
+            opacity: 0.4;
+        }
+        .glow-1 { top: -100px; left: -100px; background: rgba(59, 130, 246, 0.3); }
+        .glow-2 { top: 200px; right: -150px; background: rgba(168, 85, 247, 0.25); }
 
-        header { text-align: center; margin-bottom: 24px; }
+        .container {
+            max-width: 1360px; margin: 0 auto; padding: 24px 24px 60px;
+            position: relative; z-index: 1;
+        }
 
-        .brand-badge {
-            display: inline-flex; align-items: center; gap: 8px;
-            background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.35);
-            color: #60a5fa; font-size: 13px; font-weight: 700;
-            padding: 6px 18px; border-radius: 9999px; margin-bottom: 12px;
-            text-transform: uppercase; letter-spacing: 0.6px;
+        /* Top Navigation Header */
+        header { text-align: center; margin-bottom: 28px; }
+
+        .top-status-bar {
+            display: inline-flex; align-items: center; gap: 10px;
+            background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(56, 189, 248, 0.25);
+            padding: 6px 18px; border-radius: 9999px; font-size: 12px; font-weight: 700;
+            color: #38bdf8; margin-bottom: 16px; backdrop-filter: blur(12px);
+            box-shadow: 0 4px 20px rgba(6, 182, 212, 0.15);
+        }
+
+        .live-dot {
+            width: 8px; height: 8px; border-radius: 50%;
+            background: #10b981; box-shadow: 0 0 10px #10b981;
+            animation: pulseDot 2s infinite ease-in-out;
+        }
+
+        @keyframes pulseDot {
+            0% { transform: scale(0.9); opacity: 0.8; }
+            50% { transform: scale(1.3); opacity: 1; }
+            100% { transform: scale(0.9); opacity: 0.8; }
         }
 
         h1 {
-            font-size: 34px; font-weight: 800; letter-spacing: -0.8px;
-            background: linear-gradient(135deg, #ffffff 30%, #94a3b8 100%);
+            font-family: 'Outfit', sans-serif;
+            font-size: 40px; font-weight: 900; letter-spacing: -1.2px;
+            background: linear-gradient(135deg, #ffffff 20%, #93c5fd 55%, #c084fc 85%, #38bdf8 100%);
             -webkit-background-clip: text; -webkit-text-fill-color: transparent;
             margin-bottom: 8px;
         }
 
-        .subtitle { color: var(--text-muted); font-size: 15px; max-width: 820px; margin: 0 auto; }
+        .subtitle {
+            color: var(--text-muted); font-size: 15px; max-width: 840px;
+            margin: 0 auto; font-weight: 400;
+        }
 
-        /* Navigation Mode Tabs */
+        /* Mode Switcher Nav */
         .mode-nav {
-            display: flex; justify-content: center; gap: 12px;
-            margin: 20px 0 28px;
+            display: flex; justify-content: center; gap: 14px;
+            margin: 22px 0 28px;
         }
 
         .mode-btn {
-            background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-color);
-            color: #d1d5db; padding: 10px 22px; border-radius: 12px;
-            font-size: 14px; font-weight: 700; cursor: pointer; transition: all 0.2s ease;
-            display: flex; align-items: center; gap: 8px;
+            background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(255, 255, 255, 0.08);
+            color: #94a3b8; padding: 12px 24px; border-radius: 14px;
+            font-family: 'Outfit', sans-serif; font-size: 14px; font-weight: 700;
+            cursor: pointer; transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex; align-items: center; gap: 10px; backdrop-filter: blur(10px);
         }
 
-        .mode-btn.active, .mode-btn:hover {
-            background: linear-gradient(135deg, rgba(37, 99, 235, 0.35) 0%, rgba(124, 58, 237, 0.35) 100%);
-            border-color: var(--accent-blue); color: #ffffff;
-            box-shadow: 0 4px 16px rgba(37, 99, 235, 0.3);
+        .mode-btn:hover {
+            color: #ffffff; border-color: rgba(99, 102, 241, 0.4);
+            transform: translateY(-2px);
         }
 
+        .mode-btn.active {
+            background: linear-gradient(135deg, rgba(37, 99, 235, 0.4) 0%, rgba(124, 58, 237, 0.4) 100%);
+            border-color: #38bdf8; color: #ffffff;
+            box-shadow: 0 6px 24px rgba(56, 189, 248, 0.25), inset 0 1px 0 rgba(255,255,255,0.2);
+        }
+
+        /* Grid Layout */
         .main-grid {
-            display: grid; grid-template-columns: 1fr 1.15fr; gap: 24px;
+            display: grid; grid-template-columns: 1fr 1.18fr; gap: 24px;
         }
 
-        @media (max-width: 980px) { .main-grid { grid-template-columns: 1fr; } }
+        @media (max-width: 1024px) { .main-grid { grid-template-columns: 1fr; } }
 
-        .card {
-            background: var(--bg-card); border: 1px solid var(--border-color);
-            border-radius: 16px; padding: 24px; backdrop-filter: blur(14px);
-            box-shadow: 0 10px 36px rgba(0, 0, 0, 0.4);
+        /* Premium Glass Cards */
+        .glass-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 20px; padding: 24px;
+            backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+            box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+            transition: border-color 0.25s;
         }
+
+        .glass-card:hover { border-color: rgba(99, 102, 241, 0.3); }
 
         .card-header {
             display: flex; align-items: center; justify-content: space-between;
-            margin-bottom: 16px;
+            margin-bottom: 18px; padding-bottom: 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
         }
 
         .card-title {
-            font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px;
+            font-family: 'Outfit', sans-serif; font-size: 18px; font-weight: 700;
+            color: #ffffff; display: flex; align-items: center; gap: 10px;
         }
 
+        /* Language Filter Pills */
         .lang-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
 
         .lang-btn {
-            background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-color);
-            color: var(--text-muted); padding: 7px 14px; border-radius: 8px;
+            background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08);
+            color: #94a3b8; padding: 7px 14px; border-radius: 10px;
             font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s ease;
         }
 
-        .lang-btn.active, .lang-btn:hover {
-            background: rgba(59, 130, 246, 0.22); border-color: var(--accent-blue); color: #ffffff;
+        .lang-btn:hover { background: rgba(56, 189, 248, 0.15); color: #ffffff; }
+
+        .lang-btn.active {
+            background: linear-gradient(135deg, rgba(6, 182, 212, 0.25) 0%, rgba(59, 130, 246, 0.25) 100%);
+            border-color: #38bdf8; color: #ffffff;
+            box-shadow: 0 0 14px rgba(56, 189, 248, 0.3);
         }
 
         .presets-label {
             font-size: 12px; font-weight: 700; text-transform: uppercase;
-            color: var(--text-muted); letter-spacing: 0.5px; margin-bottom: 8px;
+            color: #64748b; letter-spacing: 0.6px; margin-bottom: 8px;
             display: flex; justify-content: space-between;
         }
 
@@ -423,103 +490,102 @@ def index() -> str:
         }
 
         .example-chip {
-            background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-color);
-            padding: 10px 14px; border-radius: 10px; font-size: 13px;
-            color: #d1d5db; cursor: pointer; text-align: left; transition: all 0.2s ease;
+            background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255, 255, 255, 0.05);
+            padding: 10px 14px; border-radius: 12px; font-size: 13px;
+            color: #cbd5e1; cursor: pointer; text-align: left; transition: all 0.2s ease;
         }
 
         .example-chip:hover {
-            background: rgba(59, 130, 246, 0.12); border-color: rgba(59, 130, 246, 0.45);
-            transform: translateY(-1px);
+            background: rgba(30, 41, 59, 0.9); border-color: rgba(56, 189, 248, 0.4);
+            transform: translateY(-1px); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
         }
 
         .chip-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-        .chip-title { font-size: 11px; color: var(--accent-blue); text-transform: uppercase; font-weight: 700; }
-        .chip-category { font-size: 10px; background: rgba(255, 255, 255, 0.08); padding: 2px 6px; border-radius: 4px; color: #94a3b8; }
+        .chip-title { font-size: 11px; color: #38bdf8; text-transform: uppercase; font-weight: 800; }
+        .chip-category { font-size: 10px; background: rgba(255, 255, 255, 0.06); padding: 2px 7px; border-radius: 4px; color: #94a3b8; }
 
-        /* Speech Input Bar */
+        /* Speech Bar */
         .speech-bar {
             display: flex; align-items: center; justify-content: space-between;
             margin-bottom: 8px;
         }
 
         .btn-mic {
-            background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4);
-            color: #fca5a5; font-size: 12px; font-weight: 700;
+            background: rgba(244, 63, 94, 0.12); border: 1px solid rgba(244, 63, 94, 0.4);
+            color: #fda4af; font-size: 12px; font-weight: 700;
             padding: 6px 14px; border-radius: 9999px; cursor: pointer;
             display: inline-flex; align-items: center; gap: 6px;
             transition: all 0.2s ease;
         }
 
         .btn-mic:hover {
-            background: rgba(239, 68, 68, 0.22); border-color: #ef4444; color: #ffffff;
-            transform: translateY(-1px);
+            background: rgba(244, 63, 94, 0.25); color: #ffffff; border-color: #f43f5e;
+            box-shadow: 0 0 14px rgba(244, 63, 94, 0.4);
         }
 
         .btn-mic.recording {
-            background: #ef4444; color: #ffffff; border-color: #ef4444;
+            background: #f43f5e; color: #ffffff; border-color: #f43f5e;
             animation: pulseRecord 1.2s infinite ease-in-out;
-            box-shadow: 0 0 16px rgba(239, 68, 68, 0.6);
+            box-shadow: 0 0 20px rgba(244, 63, 94, 0.8);
         }
 
         @keyframes pulseRecord {
             0% { transform: scale(1); opacity: 1; }
-            50% { transform: scale(1.05); opacity: 0.85; }
+            50% { transform: scale(1.04); opacity: 0.85; }
             100% { transform: scale(1); opacity: 1; }
         }
 
         .btn-speak {
-            background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.35);
-            color: #93c5fd; font-size: 12px; font-weight: 700;
+            background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.3);
+            color: #7dd3fc; font-size: 12px; font-weight: 700;
             padding: 6px 12px; border-radius: 9999px; cursor: pointer;
             display: inline-flex; align-items: center; gap: 6px;
             transition: all 0.2s ease;
         }
 
         .btn-speak:hover {
-            background: rgba(59, 130, 246, 0.25); color: #ffffff;
-        }
-
-        .btn-speak.speaking {
-            background: #2563eb; color: #ffffff;
-            animation: pulseRecord 1s infinite ease-in-out;
+            background: rgba(56, 189, 248, 0.25); color: #ffffff; border-color: #38bdf8;
         }
 
         textarea {
-            width: 100%; height: 130px; background: rgba(0, 0, 0, 0.28);
-            border: 1px solid var(--border-color); border-radius: 12px;
+            width: 100%; height: 130px; background: rgba(5, 8, 17, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px;
             padding: 14px; color: #ffffff; font-family: inherit; font-size: 15px;
-            resize: vertical; outline: none; transition: border-color 0.2s; margin-bottom: 14px;
+            resize: vertical; outline: none; transition: border-color 0.2s, box-shadow 0.2s; margin-bottom: 14px;
         }
 
-        textarea:focus { border-color: var(--accent-blue); }
+        textarea:focus {
+            border-color: #38bdf8; box-shadow: 0 0 16px rgba(56, 189, 248, 0.25);
+        }
 
         .btn-analyze {
-            width: 100%; background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
-            border: none; color: #ffffff; font-size: 15px; font-weight: 700;
-            padding: 14px; border-radius: 12px; cursor: pointer; transition: all 0.2s ease;
+            width: 100%;
+            background: linear-gradient(135deg, #0284c7 0%, #4f46e5 50%, #7c3aed 100%);
+            border: none; color: #ffffff; font-family: 'Outfit', sans-serif;
+            font-size: 15px; font-weight: 800; padding: 14px; border-radius: 14px;
+            cursor: pointer; transition: all 0.25s ease;
             display: flex; align-items: center; justify-content: center; gap: 10px;
-            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+            box-shadow: 0 6px 20px rgba(2, 132, 199, 0.35), inset 0 1px 0 rgba(255,255,255,0.25);
         }
 
         .btn-analyze:hover {
-            opacity: 0.95; transform: translateY(-1px); box-shadow: 0 6px 20px rgba(37, 99, 235, 0.4);
+            transform: translateY(-2px); box-shadow: 0 8px 28px rgba(79, 70, 229, 0.45);
         }
 
-        /* File Upload Styles */
+        /* Dropzone for Files */
         .dropzone {
-            border: 2px dashed rgba(59, 130, 246, 0.4); border-radius: 14px;
-            padding: 32px 20px; text-align: center; background: rgba(59, 130, 246, 0.04);
-            cursor: pointer; transition: all 0.2s ease; margin-bottom: 16px;
+            border: 2px dashed rgba(56, 189, 248, 0.35); border-radius: 16px;
+            padding: 32px 20px; text-align: center; background: rgba(6, 182, 212, 0.03);
+            cursor: pointer; transition: all 0.25s ease; margin-bottom: 16px;
         }
 
         .dropzone:hover, .dropzone.dragover {
-            background: rgba(59, 130, 246, 0.1); border-color: var(--accent-blue);
-            transform: scale(1.01);
+            background: rgba(6, 182, 212, 0.08); border-color: #38bdf8;
+            transform: scale(1.008); box-shadow: 0 8px 24px rgba(6, 182, 212, 0.15);
         }
 
-        .dropzone-icon { font-size: 40px; margin-bottom: 10px; }
-        .dropzone-text { font-size: 15px; font-weight: 600; color: #f1f5f9; }
+        .dropzone-icon { font-size: 40px; margin-bottom: 8px; }
+        .dropzone-text { font-family: 'Outfit', sans-serif; font-size: 16px; font-weight: 700; color: #ffffff; }
         .dropzone-sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
 
         .file-status-badge {
@@ -528,7 +594,7 @@ def index() -> str:
             font-weight: 600; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 14px;
         }
 
-        /* Dual Pane View for Documents */
+        /* Dual Pane */
         .dual-pane {
             display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;
         }
@@ -536,14 +602,14 @@ def index() -> str:
         @media (max-width: 860px) { .dual-pane { grid-template-columns: 1fr; } }
 
         .pane-box {
-            background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border-color);
-            border-radius: 12px; padding: 16px; max-height: 380px; overflow-y: auto;
+            background: rgba(5, 8, 17, 0.6); border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px; padding: 18px; max-height: 380px; overflow-y: auto;
         }
 
         .pane-title {
-            font-size: 12px; font-weight: 700; text-transform: uppercase;
-            letter-spacing: 0.6px; color: var(--accent-blue); margin-bottom: 10px;
-            display: flex; justify-content: space-between; align-items: center;
+            font-family: 'Outfit', sans-serif; font-size: 13px; font-weight: 800;
+            text-transform: uppercase; letter-spacing: 0.6px; color: #38bdf8;
+            margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;
         }
 
         .pane-content {
@@ -551,8 +617,8 @@ def index() -> str:
         }
 
         .sentence-row {
-            background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color);
-            border-radius: 10px; padding: 12px; margin-bottom: 10px;
+            background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 12px; padding: 14px; margin-bottom: 10px;
         }
 
         .sentence-header {
@@ -560,87 +626,86 @@ def index() -> str:
             color: var(--text-muted); margin-bottom: 6px; align-items: center;
         }
 
-        .sentence-german {
-            font-size: 13px; color: #cbd5e1; margin-bottom: 6px; font-style: italic;
-        }
+        .sentence-german { font-size: 13px; color: #94a3b8; margin-bottom: 6px; font-style: italic; }
+        .sentence-english { font-size: 14px; color: #ffffff; font-weight: 600; }
 
-        .sentence-english {
-            font-size: 14px; color: #ffffff; font-weight: 600;
-        }
-
-        /* Result Styles */
+        /* Verdict Banners */
         .result-empty { text-align: center; padding: 80px 20px; color: var(--text-muted); }
 
         .verdict-banner {
-            border-radius: 12px; padding: 16px 20px; margin-bottom: 20px;
+            border-radius: 16px; padding: 18px 22px; margin-bottom: 20px;
             display: flex; align-items: center; justify-content: space-between;
         }
 
         .verdict-banner.misinformation {
-            background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5;
+            background: linear-gradient(135deg, rgba(244, 63, 94, 0.18) 0%, rgba(136, 19, 55, 0.25) 100%);
+            border: 1px solid rgba(244, 63, 94, 0.5); color: #fda4af;
+            box-shadow: 0 8px 30px rgba(244, 63, 94, 0.2);
         }
 
         .verdict-banner.reliable {
-            background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.45); color: #6ee7b7;
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.18) 0%, rgba(6, 78, 59, 0.25) 100%);
+            border: 1px solid rgba(16, 185, 129, 0.5); color: #6ee7b7;
+            box-shadow: 0 8px 30px rgba(16, 185, 129, 0.2);
         }
 
-        .verdict-title { font-size: 20px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
+        .verdict-title { font-family: 'Outfit', sans-serif; font-size: 22px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; }
 
         .risk-gauge-container { margin-bottom: 22px; }
 
         .risk-labels {
             display: flex; justify-content: space-between; font-size: 13px;
-            font-weight: 600; margin-bottom: 6px;
+            font-weight: 700; margin-bottom: 6px;
         }
 
         .progress-track {
-            height: 10px; background: rgba(255, 255, 255, 0.08); border-radius: 9999px;
+            height: 12px; background: rgba(255, 255, 255, 0.08); border-radius: 9999px;
             overflow: hidden; position: relative;
         }
 
         .progress-fill {
-            height: 100%; border-radius: 9999px; transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            height: 100%; border-radius: 9999px; transition: width 0.7s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
         .heatmap-box {
-            background: rgba(0, 0, 0, 0.32); border: 1px solid var(--border-color);
-            border-radius: 12px; padding: 16px; margin-bottom: 20px;
+            background: rgba(5, 8, 17, 0.65); border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px; padding: 18px; margin-bottom: 20px;
         }
 
         .section-tag {
-            font-size: 12px; font-weight: 700; text-transform: uppercase;
+            font-size: 12px; font-weight: 800; text-transform: uppercase;
             letter-spacing: 0.6px; color: #94a3b8; margin-bottom: 10px;
             display: flex; justify-content: space-between; align-items: center;
         }
 
         .interactive-hint {
-            font-size: 11px; color: #60a5fa; font-weight: 600;
+            font-size: 11px; color: #38bdf8; font-weight: 700;
             text-transform: none; display: inline-flex; align-items: center; gap: 4px;
         }
 
-        .heatmap-content { font-size: 16px; line-height: 2.3; }
+        .heatmap-content { font-size: 16px; line-height: 2.4; }
 
         .token-tag {
             display: inline-block; padding: 3px 9px; margin: 3px 2px;
-            border-radius: 6px; font-weight: 600; transition: all 0.15s ease;
+            border-radius: 8px; font-weight: 600; transition: all 0.18s ease;
             cursor: pointer; position: relative;
         }
 
         .token-tag:hover {
-            transform: translateY(-2px) scale(1.06); box-shadow: 0 4px 12px rgba(0,0,0,0.5);
-            outline: 2px solid #60a5fa;
+            transform: translateY(-2px) scale(1.08); box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+            outline: 2px solid #38bdf8;
         }
 
         .token-tag.selected-token {
-            outline: 2px solid #ffffff !important; box-shadow: 0 0 16px rgba(59, 130, 246, 0.8);
-            transform: scale(1.08);
+            outline: 2px solid #ffffff !important; box-shadow: 0 0 18px rgba(56, 189, 248, 0.9);
+            transform: scale(1.1);
         }
 
         /* Word Inspector Card */
         .inspector-panel {
-            background: linear-gradient(135deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.95) 100%);
-            border: 1px solid rgba(59, 130, 246, 0.4); border-radius: 12px;
-            padding: 16px; margin-bottom: 20px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+            background: linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(10, 15, 30, 0.98) 100%);
+            border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 14px;
+            padding: 18px; margin-bottom: 20px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
             animation: fadeIn 0.3s ease;
         }
 
@@ -654,11 +719,11 @@ def index() -> str:
             margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         }
 
-        .inspector-word { font-size: 20px; font-weight: 800; color: #ffffff; font-family: 'JetBrains Mono', monospace; }
-        .inspector-translit { font-size: 13px; color: #93c5fd; font-style: italic; margin-left: 8px; }
+        .inspector-word { font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 800; color: #ffffff; }
+        .inspector-translit { font-size: 13px; color: #38bdf8; font-style: italic; margin-left: 8px; }
         .inspector-lang-badge {
-            font-size: 11px; background: rgba(59, 130, 246, 0.2); color: #93c5fd;
-            border: 1px solid rgba(59, 130, 246, 0.4); padding: 2px 8px; border-radius: 9999px; font-weight: 700;
+            font-size: 11px; background: rgba(56, 189, 248, 0.18); color: #7dd3fc;
+            border: 1px solid rgba(56, 189, 248, 0.4); padding: 2px 9px; border-radius: 9999px; font-weight: 700;
         }
 
         .inspector-grid {
@@ -668,55 +733,62 @@ def index() -> str:
         @media (max-width: 600px) { .inspector-grid { grid-template-columns: 1fr; } }
 
         .inspector-field {
-            background: rgba(0, 0, 0, 0.25); border-radius: 8px; padding: 10px 12px;
+            background: rgba(0, 0, 0, 0.35); border-radius: 10px; padding: 10px 14px;
             border: 1px solid rgba(255, 255, 255, 0.05);
         }
 
         .field-label {
-            font-size: 11px; font-weight: 700; color: #94a3b8;
-            text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px;
+            font-size: 11px; font-weight: 800; color: #64748b;
+            text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;
         }
 
-        .field-value { color: #f1f5f9; font-weight: 500; }
+        .field-value { color: #f8fafc; font-weight: 600; }
 
         .slang-cards { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
 
         .slang-item {
-            background: rgba(255, 255, 255, 0.03); border-left: 4px solid var(--danger-red);
-            border-radius: 8px; padding: 12px 14px;
+            background: rgba(15, 23, 42, 0.5); border-left: 4px solid var(--status-danger);
+            border-radius: 10px; padding: 12px 16px; border: 1px solid rgba(255, 255, 255, 0.05);
+            border-left-width: 4px;
         }
 
-        .slang-item.reliable-slang { border-left-color: var(--success-green); }
-        .slang-term { font-size: 15px; font-weight: 700; color: #ffffff; }
+        .slang-item.reliable-slang { border-left-color: var(--status-success); }
+        .slang-term { font-size: 15px; font-weight: 800; color: #ffffff; }
 
         .slang-cat-badge {
-            font-size: 10px; background: rgba(255, 255, 255, 0.1); color: #93c5fd;
+            font-size: 10px; background: rgba(56, 189, 248, 0.15); color: #7dd3fc;
             padding: 2px 8px; border-radius: 9999px; text-transform: uppercase;
-            font-weight: 700; margin-left: 8px;
+            font-weight: 800; margin-left: 8px;
         }
 
-        .slang-gloss { font-size: 13px; color: #9ca3af; margin-top: 4px; }
+        .slang-gloss { font-size: 13px; color: #94a3b8; margin-top: 4px; }
 
         .faithfulness-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 
         .faith-stat {
-            background: rgba(0, 0, 0, 0.28); border: 1px solid var(--border-color);
-            padding: 10px; border-radius: 8px; text-align: center;
+            background: rgba(5, 8, 17, 0.6); border: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 12px 10px; border-radius: 12px; text-align: center;
         }
 
-        .faith-stat-val { font-family: 'JetBrains Mono', monospace; font-size: 16px; font-weight: 700; color: var(--accent-blue); }
+        .faith-stat-val { font-family: 'JetBrains Mono', monospace; font-size: 17px; font-weight: 800; color: #38bdf8; }
         .faith-stat-lbl { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
     </style>
 </head>
 <body>
+    <div class="ambient-glow glow-1"></div>
+    <div class="ambient-glow glow-2"></div>
+
     <div class="container">
         <header>
-            <div class="brand-badge">
-                <span>🛡️ AI Linguistic Verification & Speech AI</span>
+            <div class="top-status-bar">
+                <div class="live-dot"></div>
+                <span>VERITAS AI INTELLIGENCE LAB</span>
+                <span style="color:rgba(255,255,255,0.3);">|</span>
+                <span>4 LANGUAGES ACTIVE (EN, HI, TE, DE)</span>
             </div>
             <h1>Explainable Multilingual Misinformation Detection</h1>
             <p class="subtitle">
-                Analyze and listen across <strong>English, Hindi, Telugu, and German</strong> with <strong>Voice Input (Speech-to-Text)</strong>, <strong>Audio Playback (Text-to-Speech)</strong>, word translation, and document auditing.
+                State-of-the-art linguistic verification and speech intelligence across <strong>English, Hindi, Telugu, and German</strong>. Inspect social media claims, translate German documents, and explore word-level explainability heatmaps.
             </p>
 
             <!-- Mode Navigation Switcher -->
@@ -725,7 +797,7 @@ def index() -> str:
                     <span>📝 Single Claim Inspector & Speech</span>
                 </button>
                 <button class="mode-btn" id="btnModeFile" onclick="switchMode('file')">
-                    <span>📁 German File Upload & Translator</span>
+                    <span>📁 German File Upload & Document Translator</span>
                 </button>
             </div>
         </header>
@@ -733,7 +805,7 @@ def index() -> str:
         <!-- VIEW 1: SINGLE CLAIM INSPECTOR -->
         <div id="viewSingleClaim" class="main-grid">
             <!-- Left Column: Input, Presets & Speech -->
-            <div class="card">
+            <div class="glass-card">
                 <div class="card-header">
                     <div class="card-title">📝 Analyze Claim</div>
                     <span id="charCount" style="font-size:12px; color:var(--text-muted);">0 chars</span>
@@ -748,8 +820,8 @@ def index() -> str:
                 </div>
 
                 <div class="presets-label">
-                    <span>Sample Articles & Claims:</span>
-                    <span id="exampleCount" style="color:var(--accent-blue);">18 available</span>
+                    <span>Sample Intelligence Claims:</span>
+                    <span id="exampleCount" style="color:#38bdf8;">18 available</span>
                 </div>
                 <div class="examples-scroll" id="examplesContainer"></div>
 
@@ -763,7 +835,7 @@ def index() -> str:
                     </button>
                 </div>
 
-                <textarea id="claimInput" placeholder="Enter, paste, or click 'Voice Input' to speak in Hindi, Telugu, German, or English..."></textarea>
+                <textarea id="claimInput" placeholder="Enter, paste, or click 'Voice Input' to speak naturally in Hindi, Telugu, German, or English..."></textarea>
 
                 <button class="btn-analyze" id="btnAnalyze" onclick="analyzeClaim()">
                     <span>🚀 Inspect & Explain Claim</span>
@@ -771,7 +843,7 @@ def index() -> str:
             </div>
 
             <!-- Right Column: Results & Interactive Heatmap -->
-            <div class="card" id="resultsCard">
+            <div class="glass-card" id="resultsCard">
                 <div class="card-header">
                     <div class="card-title">🔍 Verification & Attribution</div>
                     <span id="statusTag" style="font-size:12px; color:var(--text-muted);">Awaiting input</span>
@@ -779,9 +851,9 @@ def index() -> str:
 
                 <div id="resultsBody">
                     <div class="result-empty">
-                        <div style="font-size:42px; margin-bottom:14px;">🎙️</div>
-                        <div style="font-size:15px; font-weight:600; color:#e2e8f0; margin-bottom:6px;">Speak or select a claim to inspect</div>
-                        <div style="font-size:13px; max-width:400px; margin:0 auto;">Click <strong>'Voice Input'</strong> to speak naturally in Hindi, Telugu, German, or English, or click on any word in the heatmap to hear its audio pronunciation!</div>
+                        <div style="font-size:48px; margin-bottom:14px;">🛡️</div>
+                        <div style="font-family:'Outfit', sans-serif; font-size:17px; font-weight:700; color:#f8fafc; margin-bottom:6px;">Select a claim or use voice input to analyze</div>
+                        <div style="font-size:13px; max-width:420px; margin:0 auto; color:#94a3b8;">Click on any word in the attribution heatmap to inspect its <strong>English translation, transliteration, meaning, and misinformation salience</strong>.</div>
                     </div>
                 </div>
             </div>
@@ -789,10 +861,10 @@ def index() -> str:
 
         <!-- VIEW 2: GERMAN FILE UPLOAD & DOCUMENT TRANSLATOR -->
         <div id="viewFileTranslator" style="display:none;">
-            <div class="card" style="margin-bottom:24px;">
+            <div class="glass-card" style="margin-bottom:24px;">
                 <div class="card-header">
                     <div class="card-title">📁 Upload German Document (.txt, .pdf, .csv, .json, .md)</div>
-                    <span style="font-size:12px; color:#60a5fa;">Automatic English Translation & Misinfo Audit</span>
+                    <span style="font-size:12px; color:#38bdf8; font-weight:700;">Automatic English Translation & Misinfo Audit</span>
                 </div>
 
                 <div class="presets-label">Quick-load sample German test files:</div>
@@ -819,7 +891,7 @@ def index() -> str:
             </div>
 
             <!-- Document Results Section -->
-            <div class="card" id="docResultsCard" style="display:none;">
+            <div class="glass-card" id="docResultsCard" style="display:none;">
                 <div class="card-header">
                     <div class="card-title">📑 Bilingual Document Translation & Credibility Audit</div>
                     <span id="docStatusTag" style="font-size:12px; color:var(--text-muted);">Completed</span>
@@ -912,7 +984,7 @@ def index() -> str:
         // Speech Synthesis (Text-to-Speech)
         function speakText(text, lang) {
             if (!window.speechSynthesis) return;
-            window.speechSynthesis.cancel(); // stop previous speech
+            window.speechSynthesis.cancel();
 
             const clean = text.replace(/[*_~`]/g, '');
             const utter = new SpeechSynthesisUtterance(clean);
@@ -1052,7 +1124,7 @@ def index() -> str:
             let rowsHtml = '';
             data.sentences.forEach(s => {
                 const sMis = s.label === 'misinformation';
-                const tagColor = sMis ? '#ef4444' : '#10b981';
+                const tagColor = sMis ? '#f43f5e' : '#10b981';
                 rowsHtml += `
                     <div class="sentence-row" style="border-left: 4px solid ${tagColor};">
                         <div class="sentence-header">
@@ -1060,7 +1132,7 @@ def index() -> str:
                             <div>
                                 <button class="btn-speak" style="padding:2px 8px; font-size:10px; margin-right:8px;" onclick="speakText('${s.translated_english.replace(/'/g, "\\'")}', 'en-US')">🔊 Speak English</button>
                                 <button class="btn-speak" style="padding:2px 8px; font-size:10px; margin-right:8px;" onclick="speakText('${s.original_german.replace(/'/g, "\\'")}', 'de-DE')">🔊 Speak German</button>
-                                <span style="color:${tagColor}; font-weight:700;">${s.label.toUpperCase()} (${Math.round(s.risk_score * 100)}% Risk)</span>
+                                <span style="color:${tagColor}; font-weight:800;">${s.label.toUpperCase()} (${Math.round(s.risk_score * 100)}% Risk)</span>
                             </div>
                         </div>
                         <div class="sentence-german">🇩🇪 Original: ${s.original_german}</div>
@@ -1078,7 +1150,7 @@ def index() -> str:
                         <div class="slang-item ${isRel ? 'reliable-slang' : ''}">
                             <div>
                                 <span class="slang-term">${m.term}</span>
-                                <button class="btn-speak" style="padding:2px 6px; font-size:10px; margin-left:6px;" onclick="speakText('${m.term}', 'de-DE')">🔊</button>
+                                <button class="btn-speak" style="padding:2px 6px; font-size:10px; margin-left:6px;" onclick="speakText('${m.term.replace(/'/g, "\\'")}', 'de-DE')">🔊</button>
                                 <span class="slang-cat-badge">${m.category.replace(/_/g, ' ')}</span>
                             </div>
                             <div class="slang-gloss">${m.gloss}</div>
@@ -1094,10 +1166,10 @@ def index() -> str:
                     <div>
                         <div class="verdict-title">Overall Assessment: ${data.overall_label}</div>
                         <div style="font-size:13px; opacity:0.9; margin-top:2px;">
-                            Analyzed ${data.sentence_count} sentence(s) in "${data.filename}".
+                            Audited ${data.sentence_count} sentence(s) in "${data.filename}".
                         </div>
                     </div>
-                    <div style="font-size:22px; font-weight:800; font-family:'JetBrains Mono', monospace;">
+                    <div style="font-size:24px; font-weight:900; font-family:'JetBrains Mono', monospace;">
                         ${riskPct}% Risk
                     </div>
                 </div>
@@ -1116,7 +1188,7 @@ def index() -> str:
                             <span>🇬🇧 Full English Translation</span>
                             <button class="btn-speak" style="padding:2px 8px; font-size:11px;" onclick="speakText(document.getElementById('docEngFull').innerText, 'en-US')">🔊 Listen English</button>
                         </div>
-                        <div class="pane-content" id="docEngFull" style="color:#60a5fa;">${data.translated_document}</div>
+                        <div class="pane-content" id="docEngFull" style="color:#38bdf8;">${data.translated_document}</div>
                     </div>
                 </div>
 
@@ -1244,7 +1316,7 @@ def index() -> str:
                     </div>
                     <div class="inspector-field">
                         <div class="field-label">⚖️ Model Salience Impact</div>
-                        <div class="field-value" style="color:${isPushingMisinfo ? '#f87171' : '#34d399'}; font-family:'JetBrains Mono', monospace; font-weight:700;">
+                        <div class="field-value" style="color:${isPushingMisinfo ? '#f43f5e' : '#10b981'}; font-family:'JetBrains Mono', monospace; font-weight:800;">
                             ${score > 0 ? '+' : ''}${score.toFixed(3)} (${isPushingMisinfo ? 'Pushes toward MISINFORMATION' : 'Pushes toward RELIABLE'})
                         </div>
                     </div>
@@ -1271,15 +1343,15 @@ def index() -> str:
                 let bg, color;
                 if (w > 0.05) {
                     const alpha = Math.min(Math.abs(w) * 0.75 + 0.15, 0.9);
-                    bg = `rgba(239, 68, 68, ${alpha})`;
-                    color = alpha > 0.45 ? '#ffffff' : '#fecaca';
+                    bg = `rgba(244, 63, 94, ${alpha})`;
+                    color = alpha > 0.45 ? '#ffffff' : '#fecdd3';
                 } else if (w < -0.05) {
                     const alpha = Math.min(Math.abs(w) * 0.75 + 0.15, 0.9);
                     bg = `rgba(16, 185, 129, ${alpha})`;
                     color = alpha > 0.45 ? '#ffffff' : '#a7f3d0';
                 } else {
                     bg = 'rgba(255, 255, 255, 0.06)';
-                    color = '#9ca3af';
+                    color = '#94a3b8';
                 }
 
                 const transPreview = t.meaning_info && t.meaning_info.translation ? ` | English: "${t.meaning_info.translation}"` : '';
@@ -1315,13 +1387,13 @@ def index() -> str:
                 <div class="verdict-banner ${bannerClass}">
                     <div>
                         <div class="verdict-title">${data.label}</div>
-                        <div style="font-size:13px; opacity:0.9; margin-top:2px;">
+                        <div style="font-size:13px; opacity:0.95; margin-top:2px;">
                             ${data.summary}
                         </div>
                     </div>
                     <div style="display:flex; align-items:center; gap:12px;">
                         <button class="btn-speak" onclick="speakText('${data.summary.replace(/'/g, "\\'")}', 'en-US')">🔊 Speak Rationale</button>
-                        <div style="font-size:22px; font-weight:800; font-family:'JetBrains Mono', monospace;">
+                        <div style="font-size:24px; font-weight:900; font-family:'JetBrains Mono', monospace;">
                             ${confPct}%
                         </div>
                     </div>
@@ -1330,10 +1402,10 @@ def index() -> str:
                 <div class="risk-gauge-container">
                     <div class="risk-labels">
                         <span>Misinformation Risk Index</span>
-                        <span style="color:${isMisinfo ? '#ef4444' : '#10b981'}; font-family:'JetBrains Mono', monospace;">${riskPct}% Risk</span>
+                        <span style="color:${isMisinfo ? '#f43f5e' : '#10b981'}; font-family:'JetBrains Mono', monospace;">${riskPct}% Risk</span>
                     </div>
                     <div class="progress-track">
-                        <div class="progress-fill" style="width:${riskPct}%; background:${isMisinfo ? 'linear-gradient(90deg, #f59e0b, #ef4444)' : 'linear-gradient(90deg, #3b82f6, #10b981)'};"></div>
+                        <div class="progress-fill" style="width:${riskPct}%; background:${isMisinfo ? 'linear-gradient(90deg, #f59e0b, #f43f5e)' : 'linear-gradient(90deg, #06b6d4, #10b981)'};"></div>
                     </div>
                 </div>
 
