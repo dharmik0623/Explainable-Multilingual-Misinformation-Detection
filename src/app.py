@@ -4,6 +4,7 @@ Features:
 - Professional Deep Aurora & Cyber Intelligence Theme
 - Multilingual Speech AI (Voice Input & Audio Playback)
 - Single Claim Analysis & German/Multilingual Document Translation
+- Dedicated Live Multilingual Text Translator (Hindi, Telugu, German, English)
 - Token Attribution Heatmaps & Word Translation Inspector
 """
 from __future__ import annotations
@@ -25,12 +26,13 @@ from src.features.document_translator import (
     translate_german_sentence_to_english,
 )
 from src.features.slang_lexicons import SLANG_LEXICONS
+from src.features.text_translator import detect_language, translate_text
 from src.features.translator import lookup_token_meaning
 
 app = FastAPI(
-    title="Explainable Multilingual Misinformation Detection",
-    description="Multilingual detection system with native slang explainability, German file translator, and Speech AI.",
-    version="2.0.0",
+    title="VERITAS AI — Explainable Multilingual Misinformation & Translation Intelligence",
+    description="Multilingual detection system with native slang explainability, file & text translator, and Speech AI.",
+    version="2.1.0",
 )
 
 app.add_middleware(
@@ -65,6 +67,12 @@ class ClaimRequest(BaseModel):
 class WordLookupRequest(BaseModel):
     word: str
     language: Optional[str] = None
+
+
+class TranslateTextRequest(BaseModel):
+    text: str
+    source_lang: Optional[str] = "auto"
+    target_lang: Optional[str] = "en"
 
 
 SAMPLE_CLAIMS = [
@@ -240,6 +248,13 @@ def lookup_word(req: WordLookupRequest) -> Dict[str, Any]:
     return lookup_token_meaning(req.word, language=req.language)
 
 
+@app.post("/api/translate-text")
+def handle_translate_text(req: TranslateTextRequest) -> Dict[str, Any]:
+    if not req.text.strip():
+        raise HTTPException(status_code=400, detail="Empty text provided.")
+    return translate_text(req.text, source_lang=req.source_lang, target_lang=req.target_lang or "en")
+
+
 @app.post("/api/predict")
 def predict_claim(req: ClaimRequest) -> Dict[str, Any]:
     if not explainer:
@@ -307,7 +322,7 @@ def index() -> str:
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VERITAS AI — Explainable Multilingual Misinformation Intelligence</title>
+    <title>VERITAS AI — Explainable Multilingual Misinformation & Translation Intelligence</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -316,7 +331,6 @@ def index() -> str:
             --bg-canvas: #050811;
             --bg-surface: #0a0f1d;
             --bg-card: rgba(14, 22, 41, 0.75);
-            --bg-card-hover: rgba(19, 31, 58, 0.85);
             --border-subtle: rgba(99, 102, 241, 0.15);
             --border-glow: rgba(56, 189, 248, 0.4);
             
@@ -324,17 +338,11 @@ def index() -> str:
             --brand-blue: #3b82f6;
             --brand-indigo: #6366f1;
             --brand-violet: #8b5cf6;
-            --brand-magenta: #d946ef;
             
             --status-danger: #f43f5e;
-            --status-danger-bg: rgba(244, 63, 94, 0.12);
-            --status-danger-border: rgba(244, 63, 94, 0.35);
-            
             --status-success: #10b981;
-            --status-success-bg: rgba(16, 185, 129, 0.12);
-            --status-success-border: rgba(16, 185, 129, 0.35);
-            
             --status-warn: #f59e0b;
+            
             --text-title: #ffffff;
             --text-body: #cbd5e1;
             --text-muted: #94a3b8;
@@ -370,7 +378,6 @@ def index() -> str:
             position: relative; z-index: 1;
         }
 
-        /* Top Navigation Header */
         header { text-align: center; margin-bottom: 28px; }
 
         .top-status-bar {
@@ -406,18 +413,18 @@ def index() -> str:
             margin: 0 auto; font-weight: 400;
         }
 
-        /* Mode Switcher Nav */
+        /* 3-Mode Navigation Switcher */
         .mode-nav {
-            display: flex; justify-content: center; gap: 14px;
-            margin: 22px 0 28px;
+            display: flex; justify-content: center; gap: 12px;
+            margin: 22px 0 28px; flex-wrap: wrap;
         }
 
         .mode-btn {
             background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(255, 255, 255, 0.08);
-            color: #94a3b8; padding: 12px 24px; border-radius: 14px;
+            color: #94a3b8; padding: 12px 22px; border-radius: 14px;
             font-family: 'Outfit', sans-serif; font-size: 14px; font-weight: 700;
             cursor: pointer; transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-            display: flex; align-items: center; gap: 10px; backdrop-filter: blur(10px);
+            display: flex; align-items: center; gap: 8px; backdrop-filter: blur(10px);
         }
 
         .mode-btn:hover {
@@ -431,14 +438,12 @@ def index() -> str:
             box-shadow: 0 6px 24px rgba(56, 189, 248, 0.25), inset 0 1px 0 rgba(255,255,255,0.2);
         }
 
-        /* Grid Layout */
         .main-grid {
             display: grid; grid-template-columns: 1fr 1.18fr; gap: 24px;
         }
 
         @media (max-width: 1024px) { .main-grid { grid-template-columns: 1fr; } }
 
-        /* Premium Glass Cards */
         .glass-card {
             background: var(--bg-card);
             border: 1px solid var(--border-subtle);
@@ -461,7 +466,6 @@ def index() -> str:
             color: #ffffff; display: flex; align-items: center; gap: 10px;
         }
 
-        /* Language Filter Pills */
         .lang-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
 
         .lang-btn {
@@ -570,6 +574,51 @@ def index() -> str:
 
         .btn-analyze:hover {
             transform: translateY(-2px); box-shadow: 0 8px 28px rgba(79, 70, 229, 0.45);
+        }
+
+        /* Dedicated Text Translator Styles */
+        .translator-container {
+            display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: start;
+            margin-bottom: 20px;
+        }
+
+        @media (max-width: 900px) {
+            .translator-container { grid-template-columns: 1fr; }
+        }
+
+        .trans-box {
+            background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 16px; padding: 18px;
+        }
+
+        .trans-bar-top {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .select-lang {
+            background: rgba(5, 8, 17, 0.8); border: 1px solid rgba(56, 189, 248, 0.3);
+            color: #ffffff; padding: 8px 14px; border-radius: 10px;
+            font-family: 'Outfit', sans-serif; font-size: 13px; font-weight: 700; outline: none;
+            cursor: pointer;
+        }
+
+        .btn-swap {
+            background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.3);
+            color: #38bdf8; width: 44px; height: 44px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; font-size: 18px;
+            cursor: pointer; transition: all 0.2s ease; margin-top: 50px;
+        }
+
+        .btn-swap:hover {
+            background: rgba(56, 189, 248, 0.3); color: #ffffff;
+            transform: rotate(180deg) scale(1.1);
+        }
+
+        .trans-output-box {
+            min-height: 140px; background: rgba(5, 8, 17, 0.6); border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px; padding: 14px; font-size: 15px; color: #38bdf8; line-height: 1.7;
+            white-space: pre-wrap;
         }
 
         /* Dropzone for Files */
@@ -788,7 +837,7 @@ def index() -> str:
             </div>
             <h1>Explainable Multilingual Misinformation Detection</h1>
             <p class="subtitle">
-                State-of-the-art linguistic verification and speech intelligence across <strong>English, Hindi, Telugu, and German</strong>. Inspect social media claims, translate German documents, and explore word-level explainability heatmaps.
+                State-of-the-art linguistic verification and speech intelligence across <strong>English, Hindi, Telugu, and German</strong>. Inspect social media claims, translate text and German documents, and explore word-level explainability heatmaps.
             </p>
 
             <!-- Mode Navigation Switcher -->
@@ -796,8 +845,11 @@ def index() -> str:
                 <button class="mode-btn active" id="btnModeSingle" onclick="switchMode('single')">
                     <span>📝 Single Claim Inspector & Speech</span>
                 </button>
+                <button class="mode-btn" id="btnModeTrans" onclick="switchMode('trans')">
+                    <span>🌐 Live Multilingual Text Translator</span>
+                </button>
                 <button class="mode-btn" id="btnModeFile" onclick="switchMode('file')">
-                    <span>📁 German File Upload & Document Translator</span>
+                    <span>📁 German File Upload & Translator</span>
                 </button>
             </div>
         </header>
@@ -827,7 +879,7 @@ def index() -> str:
 
                 <!-- Speech Voice Input Bar -->
                 <div class="speech-bar">
-                    <button class="btn-mic" id="btnMic" onclick="toggleVoiceInput()">
+                    <button class="btn-mic" id="btnMic" onclick="toggleVoiceInput('claim')">
                         <span id="micIcon">🎙️</span> <span id="micText">Voice Input (Speak)</span>
                     </button>
                     <button class="btn-speak" id="btnSpeakClaim" onclick="speakCurrentInput()">
@@ -859,7 +911,81 @@ def index() -> str:
             </div>
         </div>
 
-        <!-- VIEW 2: GERMAN FILE UPLOAD & DOCUMENT TRANSLATOR -->
+        <!-- VIEW 2: LIVE MULTILINGUAL TEXT TRANSLATOR -->
+        <div id="viewTextTranslator" style="display:none;">
+            <div class="glass-card">
+                <div class="card-header">
+                    <div class="card-title">🌐 Live Multilingual Text Translator</div>
+                    <span style="font-size:12px; color:#38bdf8; font-weight:700;">Bidirectional • Hindi • Telugu • German • English</span>
+                </div>
+
+                <div class="presets-label">Quick-try multilingual phrases:</div>
+                <div style="display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap;" id="transPresetsContainer">
+                    <button class="lang-btn" onclick="setTranslateText('सनसनीखेज भंडाफोड़: तुरंत शेयर करें!', 'hi', 'en')">🇮🇳 Hindi: सनसनीखेज भंडाफोड़</button>
+                    <button class="lang-btn" onclick="setTranslateText('సంచలనం బట్టబయలు: తక్షణమే అందరికీ పంపండి!', 'te', 'en')">🇮🇳 Telugu: సంచలనం బట్టబయలు</button>
+                    <button class="lang-btn" onclick="setTranslateText('AUFGEDECKT: Die Lügenpresse verheimlicht das Wundermittel!', 'de', 'en')">🇩🇪 German: Lügenpresse Wundermittel</button>
+                    <button class="lang-btn" onclick="setTranslateText('Official statement confirmed by Ministry of Health.', 'en', 'hi')">🇬🇧 English ➔ Hindi</button>
+                    <button class="lang-btn" onclick="setTranslateText('Drinking boiled ginger water is a miracle cure.', 'en', 'de')">🇬🇧 English ➔ German</button>
+                </div>
+
+                <div class="translator-container">
+                    <!-- Source Pane -->
+                    <div class="trans-box">
+                        <div class="trans-bar-top">
+                            <select class="select-lang" id="srcLangSelect">
+                                <option value="auto">🌐 Auto-Detect</option>
+                                <option value="hi">🇮🇳 Hindi (हिन्दी)</option>
+                                <option value="te">🇮🇳 Telugu (తెలుగు)</option>
+                                <option value="de">🇩🇪 German (Deutsch)</option>
+                                <option value="en">🇬🇧 English</option>
+                            </select>
+                            <div style="display:flex; gap:8px;">
+                                <button class="btn-mic" id="btnMicTrans" onclick="toggleVoiceInput('trans')">
+                                    <span>🎙️</span> <span id="micTransText">Speak</span>
+                                </button>
+                                <button class="btn-speak" onclick="speakText(document.getElementById('transInput').value, document.getElementById('srcLangSelect').value)">
+                                    <span>🔊</span>
+                                </button>
+                            </div>
+                        </div>
+                        <textarea id="transInput" placeholder="Type, paste, or speak text here to translate..."></textarea>
+                    </div>
+
+                    <!-- Swap Button -->
+                    <button class="btn-swap" onclick="swapLanguages()" title="Swap Languages">⇄</button>
+
+                    <!-- Target Pane -->
+                    <div class="trans-box">
+                        <div class="trans-bar-top">
+                            <select class="select-lang" id="tgtLangSelect">
+                                <option value="en">🇬🇧 English</option>
+                                <option value="hi">🇮🇳 Hindi (हिन्दी)</option>
+                                <option value="te">🇮🇳 Telugu (తెలుగు)</option>
+                                <option value="de">🇩🇪 German (Deutsch)</option>
+                            </select>
+                            <div style="display:flex; gap:8px;">
+                                <button class="btn-speak" onclick="speakText(document.getElementById('transOutput').innerText, document.getElementById('tgtLangSelect').value)">
+                                    <span>🔊 Listen</span>
+                                </button>
+                                <button class="btn-speak" onclick="copyTranslation()">
+                                    <span>📋 Copy</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="trans-output-box" id="transOutput">Translation will appear here instantly...</div>
+                    </div>
+                </div>
+
+                <button class="btn-analyze" id="btnRunTranslate" onclick="executeTranslation()" style="margin-bottom:16px;">
+                    <span>🌐 Translate Now</span>
+                </button>
+
+                <!-- Translation Credibility & Slang Badge -->
+                <div id="transCredibilityBox" style="display:none;"></div>
+            </div>
+        </div>
+
+        <!-- VIEW 3: GERMAN FILE UPLOAD & DOCUMENT TRANSLATOR -->
         <div id="viewFileTranslator" style="display:none;">
             <div class="glass-card" style="margin-bottom:24px;">
                 <div class="card-header">
@@ -912,6 +1038,7 @@ def index() -> str:
         // Speech Recognition Setup
         let recognition = null;
         let isRecording = false;
+        let activeMicTarget = 'claim'; // 'claim' or 'trans'
 
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (SpeechRecognition) {
@@ -921,9 +1048,15 @@ def index() -> str:
 
             recognition.onstart = function() {
                 isRecording = true;
-                const btn = document.getElementById('btnMic');
-                btn.classList.add('recording');
-                document.getElementById('micText').innerText = `Listening in ${getLangLabel()}...`;
+                if (activeMicTarget === 'claim') {
+                    const btn = document.getElementById('btnMic');
+                    btn.classList.add('recording');
+                    document.getElementById('micText').innerText = `Listening in ${getLangLabel()}...`;
+                } else {
+                    const btn = document.getElementById('btnMicTrans');
+                    btn.classList.add('recording');
+                    document.getElementById('micTransText').innerText = `Listening...`;
+                }
             };
 
             recognition.onresult = function(event) {
@@ -931,8 +1064,13 @@ def index() -> str:
                 for (let i = event.resultIndex; i < event.results.length; i++) {
                     transcript += event.results[i][0].transcript;
                 }
-                document.getElementById('claimInput').value = transcript;
-                updateCharCount();
+                if (activeMicTarget === 'claim') {
+                    document.getElementById('claimInput').value = transcript;
+                    updateCharCount();
+                } else {
+                    document.getElementById('transInput').value = transcript;
+                    executeTranslation();
+                }
             };
 
             recognition.onerror = function(event) {
@@ -945,10 +1083,11 @@ def index() -> str:
             };
         }
 
-        function getLangLocale() {
-            if (currentLang === 'hi') return 'hi-IN';
-            if (currentLang === 'te') return 'te-IN';
-            if (currentLang === 'de') return 'de-DE';
+        function getLangLocale(langCode) {
+            const l = langCode || currentLang;
+            if (l === 'hi') return 'hi-IN';
+            if (l === 'te') return 'te-IN';
+            if (l === 'de') return 'de-DE';
             return 'en-US';
         }
 
@@ -959,15 +1098,17 @@ def index() -> str:
             return 'English';
         }
 
-        function toggleVoiceInput() {
+        function toggleVoiceInput(target = 'claim') {
             if (!recognition) {
                 alert("Speech recognition is not supported by your current browser. Please use Chrome, Edge, or Safari.");
                 return;
             }
+            activeMicTarget = target;
             if (isRecording) {
                 recognition.stop();
             } else {
-                recognition.lang = getLangLocale();
+                const selLang = target === 'trans' ? document.getElementById('srcLangSelect').value : currentLang;
+                recognition.lang = getLangLocale(selLang === 'auto' ? 'en' : selLang);
                 recognition.start();
             }
         }
@@ -979,16 +1120,20 @@ def index() -> str:
                 btn.classList.remove('recording');
                 document.getElementById('micText').innerText = 'Voice Input (Speak)';
             }
+            const btnTrans = document.getElementById('btnMicTrans');
+            if (btnTrans) {
+                btnTrans.classList.remove('recording');
+                document.getElementById('micTransText').innerText = 'Speak';
+            }
         }
 
-        // Speech Synthesis (Text-to-Speech)
         function speakText(text, lang) {
             if (!window.speechSynthesis) return;
             window.speechSynthesis.cancel();
 
             const clean = text.replace(/[*_~`]/g, '');
             const utter = new SpeechSynthesisUtterance(clean);
-            utter.lang = lang || getLangLocale();
+            utter.lang = getLangLocale(lang);
             utter.rate = 0.95;
 
             window.speechSynthesis.speak(utter);
@@ -998,6 +1143,98 @@ def index() -> str:
             const val = document.getElementById('claimInput').value.trim();
             if (val) speakText(val, getLangLocale());
         }
+
+        // Translation Functions
+        function setTranslateText(text, src, tgt) {
+            document.getElementById('transInput').value = text;
+            document.getElementById('srcLangSelect').value = src;
+            document.getElementById('tgtLangSelect').value = tgt;
+            executeTranslation();
+        }
+
+        function swapLanguages() {
+            const src = document.getElementById('srcLangSelect');
+            const tgt = document.getElementById('tgtLangSelect');
+            const inText = document.getElementById('transInput');
+            const outText = document.getElementById('transOutput');
+
+            if (src.value !== 'auto') {
+                const tempLang = src.value;
+                src.value = tgt.value;
+                tgt.value = tempLang;
+            }
+
+            const tempVal = inText.value;
+            inText.value = outText.innerText !== 'Translation will appear here instantly...' ? outText.innerText : '';
+            executeTranslation();
+        }
+
+        function copyTranslation() {
+            const txt = document.getElementById('transOutput').innerText;
+            if (txt && txt !== 'Translation will appear here instantly...') {
+                navigator.clipboard.writeText(txt);
+                alert('Copied translation to clipboard!');
+            }
+        }
+
+        async function executeTranslation() {
+            const text = document.getElementById('transInput').value.trim();
+            const src = document.getElementById('srcLangSelect').value;
+            const tgt = document.getElementById('tgtLangSelect').value;
+            const outBox = document.getElementById('transOutput');
+            const credBox = document.getElementById('transCredibilityBox');
+
+            if (!text) {
+                outBox.innerText = 'Translation will appear here instantly...';
+                credBox.style.display = 'none';
+                return;
+            }
+
+            outBox.innerText = 'Translating...';
+
+            try {
+                const res = await fetch('/api/translate-text', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text, source_lang: src, target_lang: tgt })
+                });
+
+                if (!res.ok) throw new Error('Translation failed');
+                const data = await res.json();
+                outBox.innerText = data.translated_text;
+
+                // Slang & Misinformation Warning
+                if (data.detected_slang && data.detected_slang.length > 0) {
+                    let tagsHtml = data.detected_slang.map(s => `
+                        <div class="slang-item ${s.polarity === 'reliable' ? 'reliable-slang' : ''}" style="margin-top:6px;">
+                            <span class="slang-term">${s.term}</span>
+                            <span class="slang-cat-badge">${s.category.replace(/_/g, ' ')}</span>
+                            <div class="slang-gloss">${s.gloss}</div>
+                        </div>
+                    `).join('');
+
+                    credBox.innerHTML = `
+                        <div class="section-tag" style="margin-top:16px;">
+                            <span>⚠️ Linguistic & Misinformation Alert (${data.detected_slang.length} Marker(s) Detected in Text)</span>
+                        </div>
+                        <div class="slang-cards">${tagsHtml}</div>
+                    `;
+                    credBox.style.display = 'block';
+                } else {
+                    credBox.innerHTML = `
+                        <div style="font-size:12px; color:#10b981; margin-top:10px;">✓ No misinformation slang markers detected in this text.</div>
+                    `;
+                    credBox.style.display = 'block';
+                }
+            } catch (err) {
+                outBox.innerText = 'Error: ' + err.message;
+            }
+        }
+
+        document.getElementById('transInput').addEventListener('input', () => {
+            clearTimeout(window.transTimer);
+            window.transTimer = setTimeout(executeTranslation, 350);
+        });
 
         async function loadInitialData() {
             try {
@@ -1015,19 +1252,29 @@ def index() -> str:
 
         function switchMode(mode) {
             const btnSingle = document.getElementById('btnModeSingle');
+            const btnTrans = document.getElementById('btnModeTrans');
             const btnFile = document.getElementById('btnModeFile');
+            
             const viewSingle = document.getElementById('viewSingleClaim');
+            const viewTrans = document.getElementById('viewTextTranslator');
             const viewFile = document.getElementById('viewFileTranslator');
+
+            btnSingle.classList.remove('active');
+            btnTrans.classList.remove('active');
+            btnFile.classList.remove('active');
+
+            viewSingle.style.display = 'none';
+            viewTrans.style.display = 'none';
+            viewFile.style.display = 'none';
 
             if (mode === 'single') {
                 btnSingle.classList.add('active');
-                btnFile.classList.remove('active');
                 viewSingle.style.display = 'grid';
-                viewFile.style.display = 'none';
+            } else if (mode === 'trans') {
+                btnTrans.classList.add('active');
+                viewTrans.style.display = 'block';
             } else {
-                btnSingle.classList.remove('active');
                 btnFile.classList.add('active');
-                viewSingle.style.display = 'none';
                 viewFile.style.display = 'block';
             }
         }
@@ -1065,7 +1312,6 @@ def index() -> str:
             }
         }
 
-        // Drag and drop handlers
         const dropzone = document.getElementById('dropzone');
         dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
         dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));

@@ -175,6 +175,20 @@ class TestFastAPIEndpoints(unittest.TestCase):
         self.assertIn("sentences", data)
         self.assertGreaterEqual(len(data["sentences"]), 1)
 
+    def test_text_translator_endpoint(self):
+        payload = {
+            "text": "सनसनीखेज भंडाफोड़: तुरंत शेयर करें!",
+            "source_lang": "hi",
+            "target_lang": "en"
+        }
+        res = self.client.post("/api/translate-text", json=payload)
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertIn("translated_text", data)
+        self.assertEqual(data["source_lang"], "hi")
+        self.assertEqual(data["target_lang"], "en")
+        self.assertGreater(len(data["detected_slang"]), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
