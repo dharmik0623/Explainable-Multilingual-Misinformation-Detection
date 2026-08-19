@@ -1,0 +1,193 @@
+================================================================================
+EXPLAINABLE MULTILINGUAL MISINFORMATION DETECTION WITH NATIVE SLANG & DIALECTS
+COMPREHENSIVE IMPLEMENTATION PLAN & RESEARCH DOCUMENTATION
+================================================================================
+Languages Supported: English (en), Hindi (hi), Telugu (te), German (de)
+Repository: Explainable Multilingual Misinformation Detection
+Date: 2026-08-19
+
+--------------------------------------------------------------------------------
+1. EXECUTIVE SUMMARY & RESEARCH FINDINGS
+--------------------------------------------------------------------------------
+Detecting misinformation across multilingual social media is challenging because
+bad actors rarely use formal dictionary language. Instead, viral misinformation,
+WhatsApp forwards, conspiracy theories, and online scams rely on:
+1. Native Slang & Colloquialisms (e.g., Devanagari & Telugu vernacular words,
+   German Querdenker / Telegram expressions, English clickbait).
+2. Urgency & Call-to-Action Triggers (e.g., "Share immediately before deleted",
+   "तुरंत फॉरवर्ड करें", "వెంటనే అందరికీ పంపండి", "Sofort teilen").
+3. Sensationalism & Pseudo-Expose Vocabulary (e.g., "भंडाफोड़", "సంచలనం",
+   "Lügenpresse", "Aufgedeckt", "Miracle Cure").
+4. Script Specifics & Code-Mixing (e.g., Devanagari ZWJ/ZWNJ characters, Telugu
+   syllabic junctions, Hinglish/Tenglish transliterations, German compound words).
+
+Standard word-level TF-IDF and English-only models miss these nuances. This project
+builds an end-to-end, reproducible, explainable misinformation detection system
+incorporating native slang lexicons, subword N-grams, calibrated classifiers,
+token-level attribution heatmaps, and deletion-drop faithfulness metrics.
+
+
+--------------------------------------------------------------------------------
+2. NATIVE SLANG & RHETORICAL VOCABULARY RESEARCH
+--------------------------------------------------------------------------------
+
+A. HINDI (hi) & HINGLISH:
+   - Misinformation / Sensationalism / Urgency Triggers:
+     * Devanagari:
+       - अफवाह (Afwah - Rumor / Falsehood)
+       - दुष्प्रचार (Dushprachar - Malicious Propaganda)
+       - सनसनीखेज (Sansanikhez - Sensational)
+       - भंडाफोड़ (Bhandaphod - Big Expose / Bust)
+       - वायरल सच (Viral Sach - Viral Truth claim)
+       - गोदी मीडिया (Godi Media - Biased Media trope)
+       - पक्का सबूत (Pakka Saboot - Solid Proof claim)
+       - चौंकाने वाला खुलासा (Chaukaane wala khulaasa - Shocking revelation)
+       - गुप्त नुस्खा / चमत्कारी इलाज (Gupt Nuskha / Chamatkari Ilaaj - Miracle cure)
+       - तुरंत शेयर करें / सबको फॉरवर्ड करें (Turant share karein - Forward urgency)
+       - 100% गारंटी / कसम से (100% Guarantee / Swear on oath)
+       - फर्जी खबर / घोटाला (Farzi Khabar / Ghotala - Fake news / Scam)
+       - अंधभक्त / चमचा (Andhabhakt / Chamcha - Polarizing political slang)
+       - फ्री रिचार्ज / गुप्त योजना (Free recharge scam / Secret scheme)
+       - सावधान रहें / खतरे में (Saavdhan rahein / Khatre me - Fear mongering)
+     * Hinglish Transliterated:
+       - pakka proof, asli sach, bhandaphod, viral sach, turant share karo,
+         sabko bhejo, chamatkari ilaj, farzi khabar, godi media, andhabhakt,
+         muft recharge, secret formula.
+
+   - Reliable / Verification Indicators:
+     * आधिकारिक बयान (Official statement)
+     * प्रेस सूचना ब्यूरो / पीआईबी तथ्य जांच (PIB Fact Check)
+     * अध्ययन के अनुसार (According to peer-reviewed study)
+     * स्वास्थ्य मंत्रालय / आईसीएमआर (Ministry of Health / ICMR)
+     * वैज्ञानिकों ने स्पष्ट किया (Scientists clarified)
+     * पुष्टि की गई (Verified / Confirmed)
+     * भारतीय रिजर्व बैंक / मौसम विभाग (RBI / IMD verified notice)
+
+B. TELUGU (te) & TENGLISH:
+   - Misinformation / Sensationalism / Urgency Triggers:
+     * Telugu Script:
+       - వదంతులు (Vaddanthulu - Rumors / False claims)
+       - దుష్ప్రచారం (Dushpracharam - Propaganda / Disinformation)
+       - సంచలనం (Sanchalanam - Sensation / Sensational news)
+       - బట్టబయలు (Battabayalu - Exposed / Uncovered truth)
+       - షాకింగ్ న్యూస్ / బ్రేకింగ్ న్యూస్ (Shocking / Breaking news clickbait)
+       - కుట్ర / నకిలీ (Kutra / Nakili - Conspiracy / Fake)
+       - పుకార్లు (Pukarlu - Rumors)
+       - అసలు నిజం / గుట్టు రట్టు (Asalu nijam / Guttu rattu - Secret real truth exposed)
+       - రహస్య మందు / అద్భుత ఔషధం (Rahasya mandu / Adbhuta aushadham - Miracle cure)
+       - తక్షణమే అందరికీ పంపండి (Send immediately to everyone)
+       - డిలీట్ చేసేలోపే చూడండి (Watch before deleted)
+       - ప్రభుత్వం దాచిపెట్టిన రహస్యం (Secret hidden by government)
+       - ఉచిత రీఛార్జ్ / మోసం (Free recharge / Fraud)
+       - తీవ్ర హెచ్చరిక / భయంకర నిజం (Severe warning / Terrifying truth)
+       - పక్కా ప్రూఫ్ (Solid proof)
+     * Tenglish Transliterated:
+       - pakka proof, asalu nijam, guttu rattu, donga vartalu, ventane share cheyandi,
+         free recharge link, shocking nijam, adbhuta mandu.
+
+   - Reliable / Verification Indicators:
+     * అధికారిక ప్రకటన (Official announcement)
+     * వైద్యుల పరిశోధన (Medical research)
+     * నిపుణుల వెల్లడి (Experts reveal / clarify)
+     * ఫ్యాక్ట్ చెక్ (Fact check verification)
+     * ఆరోగ్య శాఖ వెల్లడి (Health ministry statement)
+     * నివేదిక ప్రకారం (According to report)
+     * శాస్త్రవేత్తల బృందం (Scientific team)
+     * పోలీసుల హెచ్చరిక (Police clarification against rumors)
+
+C. GERMAN (de):
+   - Misinformation / Sensationalism / Querdenker Triggers:
+     * Lügenpresse (Lying press)
+     * Systemmedien / Mainstream-Medien (Establishment media)
+     * Verschwörung / Geheimplan (Conspiracy / Secret plan)
+     * Schlafschafe (Sheeple)
+     * Volksverräter (Traitors)
+     * Aufgedeckt / Hinter den Kulissen (Exposed / Behind the scenes)
+     * Wundermittel / Verheimlicht (Miracle cure / Concealed)
+     * Zwangsimpfung / Corona-Diktatur (Forced vaccination / COVID dictatorship)
+     * Klimalüge / Chemtrails (Climate lie / Chemtrails)
+     * Sofort teilen bevor es gelöscht wird (Share immediately before deleted)
+     * Pharmalobby / Great Reset (Big Pharma lobby / Great Reset)
+     * Totgeschwiegen / Zensiert (Silenced / Censored)
+
+   - Reliable / Verification Indicators:
+     * Laut Robert Koch-Institut (RKI) (According to RKI)
+     * Offizielle Stellungnahme (Official statement)
+     * Studie bestätigt (Study confirms)
+     * Faktencheck (Fact check)
+     * Wissenschaftlicher Dienst (Scientific service)
+     * Bundesministerium für Gesundheit (Federal Ministry of Health)
+     * Peer-Review-Verfahren (Peer-reviewed process)
+     * DPA Faktencheck / Tagesschau (DPA Fact Check / Verified news)
+
+D. ENGLISH (en):
+   - Misinformation / Sensationalism / Urgency Triggers:
+     * Miracle cure, shocking secret, mainstream media won't tell you
+     * Forward to everyone you love, share before deleted
+     * Deep state conspiracy, big pharma coverup, 100% guaranteed natural cure
+     * Secret leaked memo, wake up sheeple, free gift card click link
+     * Doctors are baffled, government cover-up, banned video
+
+   - Reliable / Verification Indicators:
+     * Peer-reviewed study published in Nature / Lancet
+     * World Health Organization (WHO) confirmed
+     * Official statement by CDC / FDA
+     * Reuters Fact Check / AP News reports
+     * Controlled clinical trial demonstrated
+
+
+--------------------------------------------------------------------------------
+3. ARCHITECTURE & SYSTEM DESIGN
+--------------------------------------------------------------------------------
+
+1. TEXT NORMALIZATION & PREPROCESSING (src/data/normalizer.py):
+   - Unicode NFC Normalization (fixes cross-platform Indic and German character encodings).
+   - Zero-Width Joiner (\u200D) and Zero-Width Non-Joiner (\u200C) filtering for Indic text.
+   - Punctuation and emoji sentiment preservation (capturing emotional arousal '!!!', '???').
+
+2. FEATURE EXTRACTION PIPELINE (src/features/feature_extractor.py):
+   - Subword Character N-Grams (3-5 grams): Captures morphologically rich forms in Telugu/German
+     and spelling variations in transliterated slang (Hinglish/Tenglish).
+   - Word N-Grams (1-3 grams): Captures distinct multi-word idioms and forward triggers.
+   - Native Slang & Rhetorical Lexicon Features:
+     * Misinformation trigger score & density
+     * Sensationalism / Shock slang frequency
+     * Urgency / Call-to-Action forward cue count
+     * Miracle cure / Pseudoscience marker count
+     * Verification / Institutional marker count
+     * Capitalization & Punctuation intensity
+
+3. MODELING & TRAINING (src/training/train_models.py):
+   - Baselines: Majority Dummy Classifier, Standard Lexical TF-IDF LR/SVM.
+   - Proposed: Hybrid Slang-Aware Calibrated Logistic Regression & Calibrated Linear SVM.
+   - Zero Data Leakage: Strictly grouped by `claim_family` across Train, Validation, and Test.
+   - Metrics: Macro-F1, Accuracy, Precision, Recall, Per-Language breakdown (EN, HI, TE, DE).
+
+4. EXPLAINABILITY SUITE (src/explainability/):
+   - Token Attribution: Exact local feature contribution to Misinformation vs Reliable classes.
+   - Slang & Trigger Inspector: Identifies matched native slang words and provides English gloss.
+   - Faithfulness Evaluation:
+     * Deletion Drop: Measures confidence drop when top-k salient tokens are removed.
+     * Sufficiency: Measures confidence retained when only top-k salient tokens are kept.
+
+5. INTERACTIVE DEMO & API (src/app.py):
+   - Interactive Web Dashboard built with FastAPI + Premium Vanilla CSS/JS.
+   - Real-time classification, confidence risk gauge, token heatmap, and native slang analysis.
+   - REST API endpoints (`/api/predict`, `/api/explain`, `/api/languages`, `/api/examples`).
+
+
+--------------------------------------------------------------------------------
+4. EXECUTION ROADMAP & VERIFICATION
+--------------------------------------------------------------------------------
+Step 1: Write native slang lexicons (src/features/slang_lexicons.py).
+Step 2: Implement Indic & multilingual text normalizer (src/data/normalizer.py).
+Step 3: Curate comprehensive multilingual dataset (data/raw/claims.csv) with 140+ claims.
+Step 4: Implement feature extractor (src/features/feature_extractor.py).
+Step 5: Implement training pipeline & model evaluation (src/training/train_baselines.py).
+Step 6: Build explainability & faithfulness engine (src/explainability/explainer.py & faithfulness.py).
+Step 7: Build interactive web application & REST API (src/app.py & static frontend).
+Step 8: Write comprehensive test suite (tests/test_system.py) and verify all workflows.
+
+================================================================================
+END OF IMPLEMENTATION PLAN
+================================================================================

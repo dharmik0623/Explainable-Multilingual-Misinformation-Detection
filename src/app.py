@@ -1,0 +1,1120 @@
+"""Interactive Web Application and REST API for Explainable Multilingual Misinformation Detection."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import joblib
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
+
+from src.explainability.explainer import MultilingualMisinformationExplainer
+from src.features.slang_lexicons import SLANG_LEXICONS
+from src.features.translator import lookup_token_meaning
+
+app = FastAPI(
+    title="Explainable Multilingual Misinformation Detection",
+    description="Multilingual detection system with native slang & rhetorical explainability.",
+    version="1.1.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Load preferred production model
+MODEL_PATH = Path("models/hybrid_slang_logistic_regression.joblib")
+if not MODEL_PATH.exists():
+    MODEL_PATH = Path("models/standard_tfidf_logistic_regression.joblib")
+
+explainer: Optional[MultilingualMisinformationExplainer] = None
+
+if MODEL_PATH.exists():
+    try:
+        model = joblib.load(MODEL_PATH)
+        explainer = MultilingualMisinformationExplainer(model)
+        print(f"Loaded explainer with model: {MODEL_PATH}")
+    except Exception as e:
+        print(f"Warning: Could not load model from {MODEL_PATH}: {e}")
+
+
+class ClaimRequest(BaseModel):
+    text: str
+    language: Optional[str] = None
+
+
+class WordLookupRequest(BaseModel):
+    word: str
+    language: Optional[str] = None
+
+
+SAMPLE_CLAIMS = [
+    # ===== HINDI CLAIMS =====
+    {
+        "language": "hi",
+        "category": "Health & Miracle Hoax",
+        "title": "Hindi Viral Forward (Slang: भंडाफोड़, गोदी मीडिया)",
+        "text": "सनसनीखेज भंडाफोड़: गर्म पानी में नींबू और हल्दी मिलाकर पीने से कैंसर का चमत्कारी इलाज 100% गारंटी के साथ होता है। गोदी मीडिया यह सच छुपा रही है, तुरंत शेयर करें!",
+    },
+    {
+        "language": "hi",
+        "category": "Official Debunk",
+        "title": "Hindi Official Debunk (PIB Fact Check)",
+        "text": "प्रेस सूचना ब्यूरो (पीआईबी) तथ्य जांच के अनुसार, हल्दी और नींबू पानी से कैंसर ठीक होने का दावा पूरी तरह फर्जी और भ्रामक है। स्वास्थ्य मंत्रालय ने स्पष्ट किया।",
+    },
+    {
+        "language": "hi",
+        "category": "Elections & Politics",
+        "title": "Hindi EVM Hacking Rumor (Slang: साजिश, सनसनीखेज)",
+        "text": "देशद्रोहियों की साजिश: चुनाव में प्रयोग होने वाली ईवीएम को ब्लूटूथ से हैक करके वोट बदले जा रहे हैं। सनसनीखेज वीडियो देखें और सबको फॉरवर्ड करें!",
+    },
+    {
+        "language": "hi",
+        "category": "Official Governance",
+        "title": "Hindi Election Commission Official Statement",
+        "text": "भारत निर्वाचन आयोग ने आधिकारिक बयान में दोहराया कि ईवीएम स्टैंडअलोन मशीनें हैं जिनमें ब्लूटूथ, वाईफाई या इंटरनेट की कोई कनेक्टिविटी नहीं होती।",
+    },
+    {
+        "language": "hi",
+        "category": "Financial / Scam",
+        "title": "Hindi Free 5G Recharge Phishing Scam",
+        "text": "फ्री रिचार्ज योजना: इस लिंक पर क्लिक करके 3 महीने का 5G फ्री रिचार्ज तुरंत पाएं। 10 दोस्तों को भेजें वरना ऑफर रद्द हो जाएगा।",
+    },
+
+    # ===== TELUGU CLAIMS =====
+    {
+        "language": "te",
+        "category": "Health & Miracle Hoax",
+        "title": "Telugu WhatsApp Forward (Slang: సంచలనం, బట్టబయలు)",
+        "text": "సంచలనం బట్టబయలు: వేడి నీళ్లలో నిమ్మరసం, పసుపు కలిపి తాగితే క్యాన్సర్ పూర్తిగా నయమవుతుంది. ప్రభుత్వం దాచిపెట్టిన రహస్యం ఇది, తక్షణమే అందరికీ పంపండి!",
+    },
+    {
+        "language": "te",
+        "category": "Official Debunk",
+        "title": "Telugu Fact Check (Medical Research)",
+        "text": "వైద్యుల పరిశోధన మరియు నిపుణుల వెల్లడి ప్రకారం పసుపు నిమ్మరసం క్యాన్సర్‌ను నయం చేయలేవు. అధికారిక ప్రకటన ద్వారా ఫ్యాక్ట్ చెక్ ధృవీకరించింది.",
+    },
+    {
+        "language": "te",
+        "category": "Social & Fear-Mongering",
+        "title": "Telugu Cosmic Radiation Phone Hoax (Slang: తీవ్ర హెచ్చరిక)",
+        "text": "షాకింగ్ న్యూస్: ఈ రాత్రి 12 గంటలకు ఫోన్లకు తీవ్రమైన కాస్మిక్ కిరణాలు రానున్నాయి, ఫోన్లు స్విచ్ ఆఫ్ చేయండి. తీవ్ర హెచ్చరిక అందరికీ షేర్ చేయండి!",
+    },
+    {
+        "language": "te",
+        "category": "Scientific Clarification",
+        "title": "Telugu NASA & Science Clarification",
+        "text": "శాస్త్రవేత్తల బృందం మరియు నాసా స్పష్టం చేసిన వివరాల ప్రకారం కాస్మిక్ కిరణాల వల్ల ఫోన్లు పేలిపోతాయనే వదంతులు పూర్తిగా అవాస్తవం.",
+    },
+    {
+        "language": "te",
+        "category": "Financial / Scam",
+        "title": "Telugu Free Recharge Phishing Link (Slang: మోసం, ఉచిత రీఛార్జ్)",
+        "text": "ఉచిత రీఛార్జ్ మోసం: ప్రతి ఒక్కరికీ రూ. 500 ఉచిత రీఛార్జ్ లభిస్తుంది, వెంటనే ఈ లింక్ ఓపెన్ చేసి పది గ్రూపుల్లో షేర్ చేయండి!",
+    },
+
+    # ===== GERMAN CLAIMS =====
+    {
+        "language": "de",
+        "category": "Querdenker / Health",
+        "title": "German Telegram Forward (Slang: Lügenpresse, Wundermittel)",
+        "text": "AUFGEDECKT: Die Lügenpresse und Systemmedien verheimlichen, dass Zitronensaft mit Backpulver ein 100% Wundermittel gegen Krebs ist. Sofort teilen bevor es gelöscht wird!",
+    },
+    {
+        "language": "de",
+        "category": "Official Debunk",
+        "title": "German RKI Fact Check & Science Report",
+        "text": "Laut Robert Koch-Institut (RKI) und Onkologen gibt es keinen wissenschaftlichen Nachweis für eine Heilwirkung von Backpulver bei Krebs. Faktencheck widerlegt den Mythos.",
+    },
+    {
+        "language": "de",
+        "category": "Conspiracy / Climate",
+        "title": "German Chemtrails & Climate Conspiracy (Slang: Klimalüge, Schlafschafe)",
+        "text": "Geheimplan der Eliten: Mit Chemtrails wird die Bevölkerung vergiftet und die Klimalüge aufrechterhalten. Schlafschafe wacht endlich auf!",
+    },
+    {
+        "language": "de",
+        "category": "Scientific Research",
+        "title": "German DWD & Environmental Agency Report",
+        "text": "Der Deutsche Wetterdienst und das Umweltbundesamt bestätigen anhand von Messungen, dass Kondensstreifen aus harmlosem Eiskristallen bestehen.",
+    },
+
+    # ===== ENGLISH CLAIMS =====
+    {
+        "language": "en",
+        "category": "Health & Clickbait",
+        "title": "English Clickbait Hoax (Slang: SHOCKING REVELATION, Miracle Cure)",
+        "text": "SHOCKING REVELATION: Drinking boiled ginger water is a 100% natural miracle cure for cancer that big pharma doesn't want you to know. Forward to everyone before deleted!",
+    },
+    {
+        "language": "en",
+        "category": "Peer-Reviewed Study",
+        "title": "English Lancet Peer-Reviewed Study",
+        "text": "According to a peer-reviewed study published in The Lancet, there is no clinical evidence that ginger water cures cancer, as confirmed by medical oncologists.",
+    },
+    {
+        "language": "en",
+        "category": "Technology & Health",
+        "title": "English 5G Flu Conspiracy (Slang: Deep State, Sheeple)",
+        "text": "Urgent warning: The government is deploying 5G radiation towers secretly to induce flu symptoms. Wake up sheeple and share before deleted!",
+    },
+    {
+        "language": "en",
+        "category": "World Health Organization",
+        "title": "English WHO Clinical Trials Confirmation",
+        "text": "World Health Organization (WHO) confirmed after comprehensive controlled clinical trials that 5G radio frequency emissions meet safety standards and do not cause illness.",
+    },
+]
+
+
+@app.get("/api/health")
+def health_check() -> Dict[str, Any]:
+    return {"status": "ok", "model_loaded": explainer is not None, "model_path": str(MODEL_PATH)}
+
+
+@app.get("/api/examples")
+def get_examples() -> List[Dict[str, Any]]:
+    return SAMPLE_CLAIMS
+
+
+@app.get("/api/languages")
+def get_languages() -> Dict[str, Any]:
+    return {
+        "en": "English",
+        "hi": "Hindi (हिन्दी / Hinglish)",
+        "te": "Telugu (తెలుగు / Tenglish)",
+        "de": "German (Deutsch)",
+    }
+
+
+@app.get("/api/lexicons")
+def get_lexicons() -> Dict[str, Any]:
+    return SLANG_LEXICONS
+
+
+@app.get("/api/metrics")
+def get_metrics() -> Dict[str, Any]:
+    metrics_path = Path("results/tables/baseline_test_metrics.csv")
+    if not metrics_path.exists():
+        return {"error": "Metrics table not found."}
+    import pandas as pd
+    df = pd.read_csv(metrics_path)
+    return {"metrics": df.to_dict(orient="records")}
+
+
+@app.post("/api/lookup-word")
+def lookup_word(req: WordLookupRequest) -> Dict[str, Any]:
+    return lookup_token_meaning(req.word, language=req.language)
+
+
+@app.post("/api/predict")
+def predict_claim(req: ClaimRequest) -> Dict[str, Any]:
+    if not explainer:
+        raise HTTPException(status_code=503, detail="Model is not loaded.")
+    if not req.text.strip():
+        raise HTTPException(status_code=400, detail="Empty text provided.")
+
+    exp = explainer.explain(req.text, language=req.language)
+    return {
+        "text": exp["text"],
+        "label": exp["label"],
+        "confidence": exp["confidence"],
+        "misinformation_risk_score": exp["misinformation_risk_score"],
+        "slang_count": len(exp["slang_matches"]),
+        "summary": exp["summary"],
+    }
+
+
+@app.post("/api/explain")
+def explain_claim(req: ClaimRequest) -> Dict[str, Any]:
+    if not explainer:
+        raise HTTPException(status_code=503, detail="Model is not loaded.")
+    if not req.text.strip():
+        raise HTTPException(status_code=400, detail="Empty text provided.")
+
+    exp = explainer.explain(req.text, language=req.language)
+    html_repr = explainer.render_html(exp)
+    exp["html"] = html_repr
+    return exp
+
+
+@app.get("/", response_class=HTMLResponse)
+def index() -> str:
+    return """
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Explainable Multilingual Misinformation Detection</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0b0f19;
+            --bg-secondary: #111827;
+            --bg-card: rgba(17, 24, 39, 0.88);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --border-active: #3b82f6;
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+            --accent-blue: #3b82f6;
+            --accent-purple: #8b5cf6;
+            --danger-red: #ef4444;
+            --success-green: #10b981;
+            --warning-amber: #f59e0b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--bg-primary);
+            color: var(--text-main);
+            min-height: 100vh;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(59, 130, 246, 0.14) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(139, 92, 246, 0.14) 0px, transparent 50%);
+            background-attachment: fixed;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 28px 20px 60px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 32px;
+        }
+
+        .brand-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(59, 130, 246, 0.12);
+            border: 1px solid rgba(59, 130, 246, 0.35);
+            color: #60a5fa;
+            font-size: 13px;
+            font-weight: 700;
+            padding: 6px 18px;
+            border-radius: 9999px;
+            margin-bottom: 14px;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+        }
+
+        h1 {
+            font-size: 36px;
+            font-weight: 800;
+            letter-spacing: -0.8px;
+            background: linear-gradient(135deg, #ffffff 30%, #94a3b8 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: var(--text-muted);
+            font-size: 15px;
+            max-width: 760px;
+            margin: 0 auto;
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 1.15fr;
+            gap: 24px;
+        }
+
+        @media (max-width: 980px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 24px;
+            backdrop-filter: blur(14px);
+            box-shadow: 0 10px 36px rgba(0, 0, 0, 0.4);
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+
+        .card-title {
+            font-size: 18px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .lang-tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+        }
+
+        .lang-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            padding: 7px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .lang-btn.active, .lang-btn:hover {
+            background: rgba(59, 130, 246, 0.22);
+            border-color: var(--accent-blue);
+            color: #ffffff;
+        }
+
+        .presets-label {
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .examples-scroll {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-height: 230px;
+            overflow-y: auto;
+            margin-bottom: 20px;
+            padding-right: 4px;
+        }
+
+        .example-chip {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border-color);
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-size: 13px;
+            color: #d1d5db;
+            cursor: pointer;
+            text-align: left;
+            transition: all 0.2s ease;
+        }
+
+        .example-chip:hover {
+            background: rgba(59, 130, 246, 0.12);
+            border-color: rgba(59, 130, 246, 0.45);
+            transform: translateY(-1px);
+        }
+
+        .chip-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+
+        .chip-title {
+            font-size: 11px;
+            color: var(--accent-blue);
+            text-transform: uppercase;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+        }
+
+        .chip-category {
+            font-size: 10px;
+            background: rgba(255, 255, 255, 0.08);
+            padding: 2px 6px;
+            border-radius: 4px;
+            color: #94a3b8;
+        }
+
+        textarea {
+            width: 100%;
+            height: 140px;
+            background: rgba(0, 0, 0, 0.28);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 14px;
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 15px;
+            resize: vertical;
+            outline: none;
+            transition: border-color 0.2s;
+            margin-bottom: 16px;
+        }
+
+        textarea:focus {
+            border-color: var(--accent-blue);
+        }
+
+        .btn-analyze {
+            width: 100%;
+            background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
+            border: none;
+            color: #ffffff;
+            font-size: 15px;
+            font-weight: 700;
+            padding: 14px;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+        }
+
+        .btn-analyze:hover {
+            opacity: 0.95;
+            transform: translateY(-1px);
+            box-shadow: 0 6px 20px rgba(37, 99, 235, 0.4);
+        }
+
+        /* Result Styles */
+        .result-empty {
+            text-align: center;
+            padding: 80px 20px;
+            color: var(--text-muted);
+        }
+
+        .verdict-banner {
+            border-radius: 12px;
+            padding: 16px 20px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .verdict-banner.misinformation {
+            background: rgba(239, 68, 68, 0.15);
+            border: 1px solid rgba(239, 68, 68, 0.45);
+            color: #fca5a5;
+        }
+
+        .verdict-banner.reliable {
+            background: rgba(16, 185, 129, 0.15);
+            border: 1px solid rgba(16, 185, 129, 0.45);
+            color: #6ee7b7;
+        }
+
+        .verdict-title {
+            font-size: 20px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .risk-gauge-container {
+            margin-bottom: 22px;
+        }
+
+        .risk-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 6px;
+        }
+
+        .progress-track {
+            height: 10px;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 9999px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .progress-fill {
+            height: 100%;
+            border-radius: 9999px;
+            transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .heatmap-box {
+            background: rgba(0, 0, 0, 0.32);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 20px;
+        }
+
+        .section-tag {
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: #94a3b8;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .interactive-hint {
+            font-size: 11px;
+            color: #60a5fa;
+            font-weight: 600;
+            text-transform: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .heatmap-content {
+            font-size: 16px;
+            line-height: 2.3;
+        }
+
+        .token-tag {
+            display: inline-block;
+            padding: 3px 9px;
+            margin: 3px 2px;
+            border-radius: 6px;
+            font-weight: 600;
+            transition: all 0.15s ease;
+            cursor: pointer;
+            position: relative;
+        }
+
+        .token-tag:hover {
+            transform: translateY(-2px) scale(1.06);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+            outline: 2px solid #60a5fa;
+        }
+
+        .token-tag.selected-token {
+            outline: 2px solid #ffffff !important;
+            box-shadow: 0 0 16px rgba(59, 130, 246, 0.8);
+            transform: scale(1.08);
+        }
+
+        /* Word Inspector Card */
+        .inspector-panel {
+            background: linear-gradient(135deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.95) 100%);
+            border: 1px solid rgba(59, 130, 246, 0.4);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 20px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .inspector-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .inspector-word {
+            font-size: 20px;
+            font-weight: 800;
+            color: #ffffff;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .inspector-translit {
+            font-size: 13px;
+            color: #93c5fd;
+            font-style: italic;
+            margin-left: 8px;
+        }
+
+        .inspector-lang-badge {
+            font-size: 11px;
+            background: rgba(59, 130, 246, 0.2);
+            color: #93c5fd;
+            border: 1px solid rgba(59, 130, 246, 0.4);
+            padding: 2px 8px;
+            border-radius: 9999px;
+            font-weight: 700;
+        }
+
+        .inspector-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            font-size: 13px;
+        }
+
+        @media (max-width: 600px) {
+            .inspector-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .inspector-field {
+            background: rgba(0, 0, 0, 0.25);
+            border-radius: 8px;
+            padding: 10px 12px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .field-label {
+            font-size: 11px;
+            font-weight: 700;
+            color: #94a3b8;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            margin-bottom: 4px;
+        }
+
+        .field-value {
+            color: #f1f5f9;
+            font-weight: 500;
+        }
+
+        .slang-cards {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .slang-item {
+            background: rgba(255, 255, 255, 0.03);
+            border-left: 4px solid var(--danger-red);
+            border-radius: 8px;
+            padding: 12px 14px;
+        }
+
+        .slang-item.reliable-slang {
+            border-left-color: var(--success-green);
+        }
+
+        .slang-term {
+            font-size: 15px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .slang-cat-badge {
+            font-size: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            color: #93c5fd;
+            padding: 2px 8px;
+            border-radius: 9999px;
+            text-transform: uppercase;
+            font-weight: 700;
+            margin-left: 8px;
+        }
+
+        .slang-gloss {
+            font-size: 13px;
+            color: #9ca3af;
+            margin-top: 4px;
+        }
+
+        .faithfulness-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .faith-stat {
+            background: rgba(0, 0, 0, 0.28);
+            border: 1px solid var(--border-color);
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .faith-stat-val {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--accent-blue);
+        }
+
+        .faith-stat-lbl {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="brand-badge">
+                <span>🛡️ AI Linguistic Verification</span>
+            </div>
+            <h1>Explainable Multilingual Misinformation Detection</h1>
+            <p class="subtitle">
+                Inspect claims across <strong>English, Hindi, Telugu, and German</strong> with subword N-gram embeddings, native slang lexicons, and <strong>interactive word-by-word English translation & meaning exploration</strong>.
+            </p>
+        </header>
+
+        <div class="main-grid">
+            <!-- Left Column: Input & Presets -->
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">📝 Analyze Claim</div>
+                    <span id="charCount" style="font-size:12px; color:var(--text-muted);">0 chars</span>
+                </div>
+
+                <div class="lang-tabs">
+                    <button class="lang-btn active" onclick="filterLanguage('all', this)">All</button>
+                    <button class="lang-btn" onclick="filterLanguage('hi', this)">Hindi (हिन्दी)</button>
+                    <button class="lang-btn" onclick="filterLanguage('te', this)">Telugu (తెలుగు)</button>
+                    <button class="lang-btn" onclick="filterLanguage('de', this)">German (Deutsch)</button>
+                    <button class="lang-btn" onclick="filterLanguage('en', this)">English</button>
+                </div>
+
+                <div class="presets-label">
+                    <span>Sample Articles & Claims:</span>
+                    <span id="exampleCount" style="color:var(--accent-blue);">18 available</span>
+                </div>
+                <div class="examples-scroll" id="examplesContainer">
+                    <!-- Populated via JS -->
+                </div>
+
+                <textarea id="claimInput" placeholder="Enter or paste any claim in Hindi, Telugu, German, or English (including native slang, WhatsApp viral forwards, or official news)..."></textarea>
+
+                <button class="btn-analyze" id="btnAnalyze" onclick="analyzeClaim()">
+                    <span>🚀 Inspect & Explain Claim</span>
+                </button>
+            </div>
+
+            <!-- Right Column: Results & Interactive Heatmap -->
+            <div class="card" id="resultsCard">
+                <div class="card-header">
+                    <div class="card-title">🔍 Verification & Attribution</div>
+                    <span id="statusTag" style="font-size:12px; color:var(--text-muted);">Awaiting input</span>
+                </div>
+
+                <div id="resultsBody">
+                    <div class="result-empty">
+                        <div style="font-size:42px; margin-bottom:14px;">📖</div>
+                        <div style="font-size:15px; font-weight:600; color:#e2e8f0; margin-bottom:6px;">Select any sample article or enter a claim</div>
+                        <div style="font-size:13px; max-width:400px; margin:0 auto;">Click on any word in the attribution heatmap to inspect its <strong>English translation, pronunciation transliteration, meaning, and misinformation role</strong>.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let allExamples = [];
+        let currentLang = 'all';
+        let currentExplanationData = null;
+
+        async function loadInitialData() {
+            try {
+                const res = await fetch('/api/examples');
+                allExamples = await res.json();
+                renderExamples();
+            } catch (err) {
+                console.error("Failed to load examples", err);
+            }
+        }
+
+        function filterLanguage(lang, btn) {
+            currentLang = lang;
+            document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            renderExamples();
+        }
+
+        function renderExamples() {
+            const container = document.getElementById('examplesContainer');
+            container.innerHTML = '';
+            const filtered = currentLang === 'all' 
+                ? allExamples 
+                : allExamples.filter(e => e.language === currentLang);
+
+            document.getElementById('exampleCount').innerText = `${filtered.length} available`;
+
+            filtered.forEach(ex => {
+                const div = document.createElement('div');
+                div.className = 'example-chip';
+                div.innerHTML = `
+                    <div class="chip-meta">
+                        <span class="chip-title">[${ex.language.toUpperCase()}] ${ex.title}</span>
+                        <span class="chip-category">${ex.category || 'General'}</span>
+                    </div>
+                    <div>${ex.text}</div>
+                `;
+                div.onclick = () => {
+                    document.getElementById('claimInput').value = ex.text;
+                    updateCharCount();
+                    analyzeClaim();
+                };
+                container.appendChild(div);
+            });
+        }
+
+        function updateCharCount() {
+            const val = document.getElementById('claimInput').value;
+            document.getElementById('charCount').innerText = `${val.length} chars`;
+        }
+
+        document.getElementById('claimInput').addEventListener('input', updateCharCount);
+
+        async function analyzeClaim() {
+            const text = document.getElementById('claimInput').value.trim();
+            if (!text) return;
+
+            const btn = document.getElementById('btnAnalyze');
+            const statusTag = document.getElementById('statusTag');
+            btn.disabled = true;
+            btn.innerHTML = '<span>⏳ Analyzing text & attributions...</span>';
+            statusTag.innerText = 'Processing...';
+
+            try {
+                const res = await fetch('/api/explain', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text, language: currentLang === 'all' ? null : currentLang })
+                });
+
+                if (!res.ok) {
+                    throw new Error('Analysis failed');
+                }
+
+                const data = await res.json();
+                currentExplanationData = data;
+                renderResults(data);
+                statusTag.innerText = 'Analysis Complete';
+            } catch (err) {
+                alert('Error analyzing claim: ' + err.message);
+                statusTag.innerText = 'Error';
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<span>🚀 Inspect & Explain Claim</span>';
+            }
+        }
+
+        function selectWord(idx) {
+            if (!currentExplanationData || !currentExplanationData.token_attributions[idx]) return;
+
+            // Highlight tag
+            document.querySelectorAll('.token-tag').forEach((el, i) => {
+                if (i === idx) {
+                    el.classList.add('selected-token');
+                } else {
+                    el.classList.remove('selected-token');
+                }
+            });
+
+            const t = currentExplanationData.token_attributions[idx];
+            const m = t.meaning_info || {};
+            const score = t.score || 0;
+            const isPushingMisinfo = score > 0;
+
+            const inspectorBox = document.getElementById('wordInspectorBox');
+            if (!inspectorBox) return;
+
+            inspectorBox.innerHTML = `
+                <div class="inspector-header">
+                    <div>
+                        <span class="inspector-word">${t.token}</span>
+                        ${m.transliteration && m.transliteration !== t.token ? `<span class="inspector-translit">/${m.transliteration}/</span>` : ''}
+                    </div>
+                    <span class="inspector-lang-badge">${m.language || 'Multilingual'}</span>
+                </div>
+                <div class="inspector-grid">
+                    <div class="inspector-field">
+                        <div class="field-label">📖 English Translation / Meaning</div>
+                        <div class="field-value">${m.translation || t.token}</div>
+                    </div>
+                    <div class="inspector-field">
+                        <div class="field-label">⚖️ Model Salience Impact</div>
+                        <div class="field-value" style="color:${isPushingMisinfo ? '#f87171' : '#34d399'}; font-family:'JetBrains Mono', monospace; font-weight:700;">
+                            ${score > 0 ? '+' : ''}${score.toFixed(3)} (${isPushingMisinfo ? 'Pushes toward MISINFORMATION' : 'Pushes toward RELIABLE'})
+                        </div>
+                    </div>
+                    <div class="inspector-field" style="grid-column: span 2;">
+                        <div class="field-label">💡 Linguistic & Misinformation Context</div>
+                        <div class="field-value">${m.meaning || m.role || 'Contextual lexical term evaluated by the classifier.'}</div>
+                    </div>
+                </div>
+            `;
+            inspectorBox.style.display = 'block';
+        }
+
+        function renderResults(data) {
+            const body = document.getElementById('resultsBody');
+            const isMisinfo = data.label === 'misinformation';
+            const bannerClass = isMisinfo ? 'misinformation' : 'reliable';
+            const riskPct = Math.round(data.misinformation_risk_score * 100);
+            const confPct = Math.round(data.confidence * 100);
+
+            // Heatmap tokens
+            let tokensHtml = '';
+            data.token_attributions.forEach((t, idx) => {
+                const w = t.normalized_weight || 0;
+                let bg, color;
+                if (w > 0.05) {
+                    const alpha = Math.min(Math.abs(w) * 0.75 + 0.15, 0.9);
+                    bg = `rgba(239, 68, 68, ${alpha})`;
+                    color = alpha > 0.45 ? '#ffffff' : '#fecaca';
+                } else if (w < -0.05) {
+                    const alpha = Math.min(Math.abs(w) * 0.75 + 0.15, 0.9);
+                    bg = `rgba(16, 185, 129, ${alpha})`;
+                    color = alpha > 0.45 ? '#ffffff' : '#a7f3d0';
+                } else {
+                    bg = 'rgba(255, 255, 255, 0.06)';
+                    color = '#9ca3af';
+                }
+
+                const transPreview = t.meaning_info && t.meaning_info.translation ? ` | English: "${t.meaning_info.translation}"` : '';
+                tokensHtml += `<span class="token-tag" onclick="selectWord(${idx})" style="background:${bg}; color:${color};" title="Click to inspect: ${t.token}${transPreview}">${t.token}</span> `;
+            });
+
+            // Slang items
+            let slangHtml = '';
+            if (data.slang_matches && data.slang_matches.length > 0) {
+                data.slang_matches.forEach(m => {
+                    const isRel = m.polarity === 'reliable';
+                    slangHtml += `
+                        <div class="slang-item ${isRel ? 'reliable-slang' : ''}">
+                            <div>
+                                <span class="slang-term">${m.term}</span>
+                                <span class="slang-cat-badge">${m.category.replace(/_/g, ' ')}</span>
+                            </div>
+                            <div class="slang-gloss">${m.gloss}</div>
+                        </div>
+                    `;
+                });
+            } else {
+                slangHtml = '<div style="color:var(--text-muted); font-size:13px;">No explicit trigger slang terms matched. Classification relied on subword N-gram features.</div>';
+            }
+
+            const faith = data.faithfulness || {};
+            const d1 = faith.deletion_drop_top_1 !== undefined ? (faith.deletion_drop_top_1 > 0 ? '+' : '') + faith.deletion_drop_top_1.toFixed(3) : 'N/A';
+            const d3 = faith.deletion_drop_top_3 !== undefined ? (faith.deletion_drop_top_3 > 0 ? '+' : '') + faith.deletion_drop_top_3.toFixed(3) : 'N/A';
+            const d5 = faith.deletion_drop_top_5 !== undefined ? (faith.deletion_drop_top_5 > 0 ? '+' : '') + faith.deletion_drop_top_5.toFixed(3) : 'N/A';
+
+            body.innerHTML = `
+                <div class="verdict-banner ${bannerClass}">
+                    <div>
+                        <div class="verdict-title">${data.label}</div>
+                        <div style="font-size:13px; opacity:0.9; margin-top:2px;">${data.summary}</div>
+                    </div>
+                    <div style="font-size:22px; font-weight:800; font-family:'JetBrains Mono', monospace;">
+                        ${confPct}%
+                    </div>
+                </div>
+
+                <div class="risk-gauge-container">
+                    <div class="risk-labels">
+                        <span>Misinformation Risk Index</span>
+                        <span style="color:${isMisinfo ? '#ef4444' : '#10b981'}; font-family:'JetBrains Mono', monospace;">${riskPct}% Risk</span>
+                    </div>
+                    <div class="progress-track">
+                        <div class="progress-fill" style="width:${riskPct}%; background:${isMisinfo ? 'linear-gradient(90deg, #f59e0b, #ef4444)' : 'linear-gradient(90deg, #3b82f6, #10b981)'};"></div>
+                    </div>
+                </div>
+
+                <div class="heatmap-box">
+                    <div class="section-tag">
+                        <span>Token Attribution Heatmap</span>
+                        <span class="interactive-hint">👆 Click any word for English translation & meaning</span>
+                    </div>
+                    <div class="heatmap-content">
+                        ${tokensHtml}
+                    </div>
+                </div>
+
+                <!-- Word Inspector Card -->
+                <div class="inspector-panel" id="wordInspectorBox" style="display:none;">
+                    <!-- Populated dynamically when clicking a word -->
+                </div>
+
+                <div style="margin-bottom:20px;">
+                    <div class="section-tag">
+                        <span>Native Slang & Colloquial Triggers (${data.slang_matches.length})</span>
+                    </div>
+                    <div class="slang-cards">
+                        ${slangHtml}
+                    </div>
+                </div>
+
+                <div>
+                    <div class="section-tag">
+                        <span>Explanation Faithfulness (Deletion Drop Metric)</span>
+                    </div>
+                    <div class="faithfulness-grid">
+                        <div class="faith-stat">
+                            <div class="faith-stat-val">${d1}</div>
+                            <div class="faith-stat-lbl">Top-1 Token Drop</div>
+                        </div>
+                        <div class="faith-stat">
+                            <div class="faith-stat-val">${d3}</div>
+                            <div class="faith-stat-lbl">Top-3 Tokens Drop</div>
+                        </div>
+                        <div class="faith-stat">
+                            <div class="faith-stat-val">${d5}</div>
+                            <div class="faith-stat-lbl">Top-5 Tokens Drop</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // Auto-select the top salient token to immediately show the translation inspector
+            if (data.token_attributions.length > 0) {
+                // Find top salient index
+                let maxIdx = 0;
+                let maxSalience = -1;
+                data.token_attributions.forEach((t, i) => {
+                    if (Math.abs(t.attribution) > maxSalience) {
+                        maxSalience = Math.abs(t.attribution);
+                        maxIdx = i;
+                    }
+                });
+                selectWord(maxIdx);
+            }
+        }
+
+        // Initialize on load
+        loadInitialData();
+    </script>
+</body>
+</html>
+    """
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="127.0.0.1", port=8080)
