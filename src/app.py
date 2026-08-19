@@ -1,6 +1,7 @@
 """Interactive Web Application and REST API for Explainable Multilingual Misinformation Detection.
 
-Includes single-claim analysis and German/multilingual document upload, parsing, and English translation.
+Includes single-claim analysis, German/multilingual document translation,
+and full Multilingual Speech Recognition (Voice Input) & Speech Synthesis (Audio Playback).
 """
 from __future__ import annotations
 
@@ -25,8 +26,8 @@ from src.features.translator import lookup_token_meaning
 
 app = FastAPI(
     title="Explainable Multilingual Misinformation Detection",
-    description="Multilingual detection system with native slang explainability and German file translator.",
-    version="1.2.0",
+    description="Multilingual detection system with native slang explainability, German file translator, and Speech AI.",
+    version="1.3.0",
 )
 
 app.add_middleware(
@@ -303,7 +304,7 @@ def index() -> str:
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Explainable Multilingual Misinformation Detection & German File Translator</title>
+    <title>Explainable Multilingual Misinformation Detection with Speech AI</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -356,7 +357,7 @@ def index() -> str:
             margin-bottom: 8px;
         }
 
-        .subtitle { color: var(--text-muted); font-size: 15px; max-width: 780px; margin: 0 auto; }
+        .subtitle { color: var(--text-muted); font-size: 15px; max-width: 820px; margin: 0 auto; }
 
         /* Navigation Mode Tabs */
         .mode-nav {
@@ -418,7 +419,7 @@ def index() -> str:
 
         .examples-scroll {
             display: flex; flex-direction: column; gap: 8px;
-            max-height: 230px; overflow-y: auto; margin-bottom: 20px; padding-right: 4px;
+            max-height: 220px; overflow-y: auto; margin-bottom: 18px; padding-right: 4px;
         }
 
         .example-chip {
@@ -436,11 +437,59 @@ def index() -> str:
         .chip-title { font-size: 11px; color: var(--accent-blue); text-transform: uppercase; font-weight: 700; }
         .chip-category { font-size: 10px; background: rgba(255, 255, 255, 0.08); padding: 2px 6px; border-radius: 4px; color: #94a3b8; }
 
+        /* Speech Input Bar */
+        .speech-bar {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 8px;
+        }
+
+        .btn-mic {
+            background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4);
+            color: #fca5a5; font-size: 12px; font-weight: 700;
+            padding: 6px 14px; border-radius: 9999px; cursor: pointer;
+            display: inline-flex; align-items: center; gap: 6px;
+            transition: all 0.2s ease;
+        }
+
+        .btn-mic:hover {
+            background: rgba(239, 68, 68, 0.22); border-color: #ef4444; color: #ffffff;
+            transform: translateY(-1px);
+        }
+
+        .btn-mic.recording {
+            background: #ef4444; color: #ffffff; border-color: #ef4444;
+            animation: pulseRecord 1.2s infinite ease-in-out;
+            box-shadow: 0 0 16px rgba(239, 68, 68, 0.6);
+        }
+
+        @keyframes pulseRecord {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.85; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .btn-speak {
+            background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.35);
+            color: #93c5fd; font-size: 12px; font-weight: 700;
+            padding: 6px 12px; border-radius: 9999px; cursor: pointer;
+            display: inline-flex; align-items: center; gap: 6px;
+            transition: all 0.2s ease;
+        }
+
+        .btn-speak:hover {
+            background: rgba(59, 130, 246, 0.25); color: #ffffff;
+        }
+
+        .btn-speak.speaking {
+            background: #2563eb; color: #ffffff;
+            animation: pulseRecord 1s infinite ease-in-out;
+        }
+
         textarea {
-            width: 100%; height: 140px; background: rgba(0, 0, 0, 0.28);
+            width: 100%; height: 130px; background: rgba(0, 0, 0, 0.28);
             border: 1px solid var(--border-color); border-radius: 12px;
             padding: 14px; color: #ffffff; font-family: inherit; font-size: 15px;
-            resize: vertical; outline: none; transition: border-color 0.2s; margin-bottom: 16px;
+            resize: vertical; outline: none; transition: border-color 0.2s; margin-bottom: 14px;
         }
 
         textarea:focus { border-color: var(--accent-blue); }
@@ -494,7 +543,7 @@ def index() -> str:
         .pane-title {
             font-size: 12px; font-weight: 700; text-transform: uppercase;
             letter-spacing: 0.6px; color: var(--accent-blue); margin-bottom: 10px;
-            display: flex; justify-content: space-between;
+            display: flex; justify-content: space-between; align-items: center;
         }
 
         .pane-content {
@@ -508,7 +557,7 @@ def index() -> str:
 
         .sentence-header {
             display: flex; justify-content: space-between; font-size: 11px;
-            color: var(--text-muted); margin-bottom: 6px;
+            color: var(--text-muted); margin-bottom: 6px; align-items: center;
         }
 
         .sentence-german {
@@ -663,17 +712,17 @@ def index() -> str:
     <div class="container">
         <header>
             <div class="brand-badge">
-                <span>🛡️ AI Linguistic Verification</span>
+                <span>🛡️ AI Linguistic Verification & Speech AI</span>
             </div>
             <h1>Explainable Multilingual Misinformation Detection</h1>
             <p class="subtitle">
-                Analyze and translate text across <strong>English, Hindi, Telugu, and German</strong>. Upload German documents for instant <strong>English translation and sentence-by-sentence credibility verification</strong>.
+                Analyze and listen across <strong>English, Hindi, Telugu, and German</strong> with <strong>Voice Input (Speech-to-Text)</strong>, <strong>Audio Playback (Text-to-Speech)</strong>, word translation, and document auditing.
             </p>
 
             <!-- Mode Navigation Switcher -->
             <div class="mode-nav">
                 <button class="mode-btn active" id="btnModeSingle" onclick="switchMode('single')">
-                    <span>📝 Single Claim Inspector</span>
+                    <span>📝 Single Claim Inspector & Speech</span>
                 </button>
                 <button class="mode-btn" id="btnModeFile" onclick="switchMode('file')">
                     <span>📁 German File Upload & Translator</span>
@@ -683,7 +732,7 @@ def index() -> str:
 
         <!-- VIEW 1: SINGLE CLAIM INSPECTOR -->
         <div id="viewSingleClaim" class="main-grid">
-            <!-- Left Column: Input & Presets -->
+            <!-- Left Column: Input, Presets & Speech -->
             <div class="card">
                 <div class="card-header">
                     <div class="card-title">📝 Analyze Claim</div>
@@ -704,7 +753,17 @@ def index() -> str:
                 </div>
                 <div class="examples-scroll" id="examplesContainer"></div>
 
-                <textarea id="claimInput" placeholder="Enter or paste any claim in Hindi, Telugu, German, or English (including native slang, WhatsApp viral forwards, or official news)..."></textarea>
+                <!-- Speech Voice Input Bar -->
+                <div class="speech-bar">
+                    <button class="btn-mic" id="btnMic" onclick="toggleVoiceInput()">
+                        <span id="micIcon">🎙️</span> <span id="micText">Voice Input (Speak)</span>
+                    </button>
+                    <button class="btn-speak" id="btnSpeakClaim" onclick="speakCurrentInput()">
+                        <span>🔊 Read Aloud</span>
+                    </button>
+                </div>
+
+                <textarea id="claimInput" placeholder="Enter, paste, or click 'Voice Input' to speak in Hindi, Telugu, German, or English..."></textarea>
 
                 <button class="btn-analyze" id="btnAnalyze" onclick="analyzeClaim()">
                     <span>🚀 Inspect & Explain Claim</span>
@@ -720,9 +779,9 @@ def index() -> str:
 
                 <div id="resultsBody">
                     <div class="result-empty">
-                        <div style="font-size:42px; margin-bottom:14px;">📖</div>
-                        <div style="font-size:15px; font-weight:600; color:#e2e8f0; margin-bottom:6px;">Select any sample article or enter a claim</div>
-                        <div style="font-size:13px; max-width:400px; margin:0 auto;">Click on any word in the attribution heatmap to inspect its <strong>English translation, pronunciation transliteration, meaning, and misinformation role</strong>.</div>
+                        <div style="font-size:42px; margin-bottom:14px;">🎙️</div>
+                        <div style="font-size:15px; font-weight:600; color:#e2e8f0; margin-bottom:6px;">Speak or select a claim to inspect</div>
+                        <div style="font-size:13px; max-width:400px; margin:0 auto;">Click <strong>'Voice Input'</strong> to speak naturally in Hindi, Telugu, German, or English, or click on any word in the heatmap to hear its audio pronunciation!</div>
                     </div>
                 </div>
             </div>
@@ -737,9 +796,7 @@ def index() -> str:
                 </div>
 
                 <div class="presets-label">Quick-load sample German test files:</div>
-                <div style="display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap;" id="sampleFilesContainer">
-                    <!-- Populated via JS -->
-                </div>
+                <div style="display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap;" id="sampleFilesContainer"></div>
 
                 <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
                     <div class="dropzone-icon">📄</div>
@@ -768,9 +825,7 @@ def index() -> str:
                     <span id="docStatusTag" style="font-size:12px; color:var(--text-muted);">Completed</span>
                 </div>
 
-                <div id="docResultsBody">
-                    <!-- Populated dynamically -->
-                </div>
+                <div id="docResultsBody"></div>
             </div>
         </div>
     </div>
@@ -781,6 +836,96 @@ def index() -> str:
         let currentLang = 'all';
         let currentExplanationData = null;
         let currentUploadedFile = null;
+
+        // Speech Recognition Setup
+        let recognition = null;
+        let isRecording = false;
+
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = true;
+
+            recognition.onstart = function() {
+                isRecording = true;
+                const btn = document.getElementById('btnMic');
+                btn.classList.add('recording');
+                document.getElementById('micText').innerText = `Listening in ${getLangLabel()}...`;
+            };
+
+            recognition.onresult = function(event) {
+                let transcript = '';
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    transcript += event.results[i][0].transcript;
+                }
+                document.getElementById('claimInput').value = transcript;
+                updateCharCount();
+            };
+
+            recognition.onerror = function(event) {
+                console.error("Speech Recognition Error:", event.error);
+                stopVoiceInput();
+            };
+
+            recognition.onend = function() {
+                stopVoiceInput();
+            };
+        }
+
+        function getLangLocale() {
+            if (currentLang === 'hi') return 'hi-IN';
+            if (currentLang === 'te') return 'te-IN';
+            if (currentLang === 'de') return 'de-DE';
+            return 'en-US';
+        }
+
+        function getLangLabel() {
+            if (currentLang === 'hi') return 'Hindi';
+            if (currentLang === 'te') return 'Telugu';
+            if (currentLang === 'de') return 'German';
+            return 'English';
+        }
+
+        function toggleVoiceInput() {
+            if (!recognition) {
+                alert("Speech recognition is not supported by your current browser. Please use Chrome, Edge, or Safari.");
+                return;
+            }
+            if (isRecording) {
+                recognition.stop();
+            } else {
+                recognition.lang = getLangLocale();
+                recognition.start();
+            }
+        }
+
+        function stopVoiceInput() {
+            isRecording = false;
+            const btn = document.getElementById('btnMic');
+            if (btn) {
+                btn.classList.remove('recording');
+                document.getElementById('micText').innerText = 'Voice Input (Speak)';
+            }
+        }
+
+        // Speech Synthesis (Text-to-Speech)
+        function speakText(text, lang) {
+            if (!window.speechSynthesis) return;
+            window.speechSynthesis.cancel(); // stop previous speech
+
+            const clean = text.replace(/[*_~`]/g, '');
+            const utter = new SpeechSynthesisUtterance(clean);
+            utter.lang = lang || getLangLocale();
+            utter.rate = 0.95;
+
+            window.speechSynthesis.speak(utter);
+        }
+
+        function speakCurrentInput() {
+            const val = document.getElementById('claimInput').value.trim();
+            if (val) speakText(val, getLangLocale());
+        }
 
         async function loadInitialData() {
             try {
@@ -839,7 +984,6 @@ def index() -> str:
             document.getElementById('selectedFileName').innerText = file.name;
             document.getElementById('fileSelectedInfo').style.display = 'block';
 
-            // If text file, preview in textarea
             if (file.name.endsWith('.txt') || file.name.endsWith('.md')) {
                 const reader = new FileReader();
                 reader.onload = function(evt) {
@@ -885,11 +1029,7 @@ def index() -> str:
             }
 
             try {
-                const res = await fetch('/api/upload-file', {
-                    method: 'POST',
-                    body: formData,
-                });
-
+                const res = await fetch('/api/upload-file', { method: 'POST', body: formData });
                 if (!res.ok) throw new Error('Document translation failed');
                 const data = await res.json();
                 renderDocumentResults(data);
@@ -909,7 +1049,6 @@ def index() -> str:
             const bannerClass = isMisinfo ? 'misinformation' : 'reliable';
             const riskPct = Math.round(data.overall_risk_score * 100);
 
-            // Sentence rows
             let rowsHtml = '';
             data.sentences.forEach(s => {
                 const sMis = s.label === 'misinformation';
@@ -918,7 +1057,11 @@ def index() -> str:
                     <div class="sentence-row" style="border-left: 4px solid ${tagColor};">
                         <div class="sentence-header">
                             <span>SENTENCE #${s.sentence_num}</span>
-                            <span style="color:${tagColor}; font-weight:700;">${s.label.toUpperCase()} (${Math.round(s.risk_score * 100)}% Risk)</span>
+                            <div>
+                                <button class="btn-speak" style="padding:2px 8px; font-size:10px; margin-right:8px;" onclick="speakText('${s.translated_english.replace(/'/g, "\\'")}', 'en-US')">🔊 Speak English</button>
+                                <button class="btn-speak" style="padding:2px 8px; font-size:10px; margin-right:8px;" onclick="speakText('${s.original_german.replace(/'/g, "\\'")}', 'de-DE')">🔊 Speak German</button>
+                                <span style="color:${tagColor}; font-weight:700;">${s.label.toUpperCase()} (${Math.round(s.risk_score * 100)}% Risk)</span>
+                            </div>
                         </div>
                         <div class="sentence-german">🇩🇪 Original: ${s.original_german}</div>
                         <div class="sentence-english">🇬🇧 Translation: ${s.translated_english}</div>
@@ -927,7 +1070,6 @@ def index() -> str:
                 `;
             });
 
-            // Slang badges
             let slangHtml = '';
             if (data.slang_summary && data.slang_summary.length > 0) {
                 data.slang_summary.forEach(m => {
@@ -936,6 +1078,7 @@ def index() -> str:
                         <div class="slang-item ${isRel ? 'reliable-slang' : ''}">
                             <div>
                                 <span class="slang-term">${m.term}</span>
+                                <button class="btn-speak" style="padding:2px 6px; font-size:10px; margin-left:6px;" onclick="speakText('${m.term}', 'de-DE')">🔊</button>
                                 <span class="slang-cat-badge">${m.category.replace(/_/g, ' ')}</span>
                             </div>
                             <div class="slang-gloss">${m.gloss}</div>
@@ -964,16 +1107,16 @@ def index() -> str:
                     <div class="pane-box">
                         <div class="pane-title">
                             <span>🇩🇪 Original German Document</span>
-                            <span style="font-size:10px; color:#94a3b8;">${data.sentence_count} Sentences</span>
+                            <button class="btn-speak" style="padding:2px 8px; font-size:11px;" onclick="speakText(document.getElementById('docGermanFull').innerText, 'de-DE')">🔊 Listen German</button>
                         </div>
-                        <div class="pane-content">${data.original_full_text}</div>
+                        <div class="pane-content" id="docGermanFull">${data.original_full_text}</div>
                     </div>
                     <div class="pane-box">
                         <div class="pane-title">
                             <span>🇬🇧 Full English Translation</span>
-                            <span style="font-size:10px; color:#60a5fa;">Auto-Translated</span>
+                            <button class="btn-speak" style="padding:2px 8px; font-size:11px;" onclick="speakText(document.getElementById('docEngFull').innerText, 'en-US')">🔊 Listen English</button>
                         </div>
-                        <div class="pane-content" style="color:#60a5fa;">${data.translated_document}</div>
+                        <div class="pane-content" id="docEngFull" style="color:#60a5fa;">${data.translated_document}</div>
                     </div>
                 </div>
 
@@ -1090,6 +1233,7 @@ def index() -> str:
                     <div>
                         <span class="inspector-word">${t.token}</span>
                         ${m.transliteration && m.transliteration !== t.token ? `<span class="inspector-translit">/${m.transliteration}/</span>` : ''}
+                        <button class="btn-speak" style="margin-left:8px; padding:3px 10px; font-size:11px;" onclick="speakText('${t.token.replace(/'/g, "\\'")}', '${getLangLocale()}')">🔊 Pronounce</button>
                     </div>
                     <span class="inspector-lang-badge">${m.language || 'Multilingual'}</span>
                 </div>
@@ -1139,7 +1283,7 @@ def index() -> str:
                 }
 
                 const transPreview = t.meaning_info && t.meaning_info.translation ? ` | English: "${t.meaning_info.translation}"` : '';
-                tokensHtml += `<span class="token-tag" onclick="selectWord(${idx})" style="background:${bg}; color:${color};" title="Click to inspect: ${t.token}${transPreview}">${t.token}</span> `;
+                tokensHtml += `<span class="token-tag" onclick="selectWord(${idx})" style="background:${bg}; color:${color};" title="Click to inspect & pronounce: ${t.token}${transPreview}">${t.token}</span> `;
             });
 
             // Slang items
@@ -1151,6 +1295,7 @@ def index() -> str:
                         <div class="slang-item ${isRel ? 'reliable-slang' : ''}">
                             <div>
                                 <span class="slang-term">${m.term}</span>
+                                <button class="btn-speak" style="padding:2px 6px; font-size:10px; margin-left:6px;" onclick="speakText('${m.term.replace(/'/g, "\\'")}', '${getLangLocale()}')">🔊</button>
                                 <span class="slang-cat-badge">${m.category.replace(/_/g, ' ')}</span>
                             </div>
                             <div class="slang-gloss">${m.gloss}</div>
@@ -1170,10 +1315,15 @@ def index() -> str:
                 <div class="verdict-banner ${bannerClass}">
                     <div>
                         <div class="verdict-title">${data.label}</div>
-                        <div style="font-size:13px; opacity:0.9; margin-top:2px;">${data.summary}</div>
+                        <div style="font-size:13px; opacity:0.9; margin-top:2px;">
+                            ${data.summary}
+                        </div>
                     </div>
-                    <div style="font-size:22px; font-weight:800; font-family:'JetBrains Mono', monospace;">
-                        ${confPct}%
+                    <div style="display:flex; align-items:center; gap:12px;">
+                        <button class="btn-speak" onclick="speakText('${data.summary.replace(/'/g, "\\'")}', 'en-US')">🔊 Speak Rationale</button>
+                        <div style="font-size:22px; font-weight:800; font-family:'JetBrains Mono', monospace;">
+                            ${confPct}%
+                        </div>
                     </div>
                 </div>
 
@@ -1190,7 +1340,7 @@ def index() -> str:
                 <div class="heatmap-box">
                     <div class="section-tag">
                         <span>Token Attribution Heatmap</span>
-                        <span class="interactive-hint">👆 Click any word for English translation & meaning</span>
+                        <span class="interactive-hint">👆 Click any word for English translation & audio pronunciation</span>
                     </div>
                     <div class="heatmap-content">
                         ${tokensHtml}
