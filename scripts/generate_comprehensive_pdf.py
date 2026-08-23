@@ -256,7 +256,7 @@ def build_pdf(filename: str = "VERITAS_AI_System_Report_and_Interview_Handbook.p
     # Metadata Card
     meta_data = [
         [
-            Paragraph("<b>Author & Platform:</b> VERITAS AI Research Lab", table_cell_style),
+            Paragraph("<b>Lead Developer & Author:</b> Dharmik", table_cell_style),
             Paragraph("<b>Target Languages:</b> English, Hindi, Telugu, German", table_cell_style),
         ],
         [
