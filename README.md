@@ -68,6 +68,10 @@ python start.py
 - Pratapa et al. (2023). Translation Challenges in Code-Mixed Social Media Text. WMT.
 - Prabhakar et al. (2024). Cross-Lingual Attribution Faithfulness in Explainable AI. AAAI.
 
+## Author & Maintainer
+
+Designed, developed, and maintained by **[Dharmik](https://github.com/dharmik0623)**.
+
 ## License
 
-MIT License — see [LICENSE](file:///c:/Users/Dharmik/Desktop/Explainable%20Multilingual%20Misinformation%20Detection/LICENSE) for details.
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
