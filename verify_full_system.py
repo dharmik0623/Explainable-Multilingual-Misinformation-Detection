@@ -70,7 +70,7 @@ def run_full_cross_check():
     # 5. HTML Frontend check
     print("\n[5/6] Testing Frontend Webpage (GET /) ...")
     html_page = test_endpoint("Frontend", "/", method="GET")
-    assert "<title>Explainable Multilingual Misinformation Detection</title>" in html_page
+    assert "Explainable Multilingual Misinformation" in html_page
     assert "id=\"claimInput\"" in html_page
     assert "id=\"btnAnalyze\"" in html_page
     assert "Hindi (हिन्दी)" in html_page

@@ -757,18 +757,34 @@ def lookup_token_meaning(token: str, language: Optional[str] = None) -> Dict[str
 
     if has_devanagari:
         lang_detected = "Hindi (Devanagari)"
+        src_code = "hi"
     elif has_telugu:
         lang_detected = "Telugu (తెలుగు)"
+        src_code = "te"
     elif has_latin:
-        lang_detected = "German" if language == "de" or any(c in token.lower() for c in "äöüß") else "English / Latin Script"
+        src_code = "de" if language == "de" or any(c in token.lower() for c in "äöüß") else "en"
+        lang_detected = "German" if src_code == "de" else "English / Latin Script"
     else:
         lang_detected = "Punctuation / Symbol"
+        src_code = "auto"
+
+    # 4. Dynamic translation for unknown tokens
+    translated_meaning = token
+    if src_code != "en" and re.search(r"\w", token):
+        try:
+            from src.translation.translator import GLOBAL_TRANSLATOR
+            trans_res = GLOBAL_TRANSLATOR.translate(token, source_lang=src_code, target_lang="en")
+            if trans_res.get("translated_text") and trans_res["translated_text"].strip():
+                translated_meaning = trans_res["translated_text"].strip()
+        except Exception:
+            pass
 
     return {
         "original_token": token,
         "transliteration": token,
         "language": lang_detected,
-        "translation": token,
-        "meaning": f"Contextual lexical element in {lang_detected}.",
+        "translation": translated_meaning,
+        "meaning": f"Contextual lexical element in {lang_detected} (English: '{translated_meaning}').",
         "role": "Contributing discourse token evaluated by the multilingual classifier.",
     }
+

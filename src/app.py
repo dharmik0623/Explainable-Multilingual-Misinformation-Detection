@@ -1,11 +1,11 @@
-"""Interactive Web Application and REST API for Explainable Multilingual Misinformation Detection.
+"""Interactive Web Application and REST API for Explainable Multilingual Misinformation Detection & Translation.
 
 Features:
-- Professional Deep Aurora & Cyber Intelligence Theme
-- Multilingual Speech AI (Voice Input & Audio Playback)
-- Single Claim Analysis & German/Multilingual Document Translation
-- Dedicated Live Multilingual Text Translator (Hindi, Telugu, German, English)
-- Token Attribution Heatmaps & Word Translation Inspector
+- Research-grade Bilingual Explainability & Cross-Lingual Attribution Pipeline (Argos/Google Neural)
+- Dual-Heatmap Visualization (Original Language + Cross-Lingual English Attribution)
+- Dedicated Live Multilingual Text Translator with Instant Neural & Offline Failover
+- Multilingual Speech AI (Voice Input & Audio Playback for EN, HI, TE, DE)
+- File Upload & Sentence-by-Sentence Document Translation & Audit
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
+from src.explainability.bilingual_explainer import BilingualExplainer
 from src.explainability.explainer import MultilingualMisinformationExplainer
 from src.features.document_translator import (
     analyze_and_translate_document,
@@ -26,13 +27,15 @@ from src.features.document_translator import (
     translate_german_sentence_to_english,
 )
 from src.features.slang_lexicons import SLANG_LEXICONS
-from src.features.text_translator import detect_language, translate_text
+from src.features.text_translator import translate_text
 from src.features.translator import lookup_token_meaning
+from src.translation.lang_detector import detect_language, detect_language_with_confidence
+from src.translation.translator import GLOBAL_TRANSLATOR, MultilingualTranslator, get_translator
 
 app = FastAPI(
     title="VERITAS AI — Explainable Multilingual Misinformation & Translation Intelligence",
-    description="Multilingual detection system with native slang explainability, file & text translator, and Speech AI.",
-    version="2.1.0",
+    description="Multilingual detection system with native slang explainability, bilingual token attributions, file & text translator, and Speech AI.",
+    version="2.5.0",
 )
 
 app.add_middleware(
@@ -49,12 +52,14 @@ if not MODEL_PATH.exists():
     MODEL_PATH = Path("models/standard_tfidf_logistic_regression.joblib")
 
 explainer: Optional[MultilingualMisinformationExplainer] = None
+bilingual_explainer: Optional[BilingualExplainer] = None
 
 if MODEL_PATH.exists():
     try:
         model = joblib.load(MODEL_PATH)
         explainer = MultilingualMisinformationExplainer(model)
-        print(f"Loaded explainer with model: {MODEL_PATH}")
+        bilingual_explainer = BilingualExplainer(explainer)
+        print(f"Loaded explainer and bilingual explainer with model: {MODEL_PATH}")
     except Exception as e:
         print(f"Warning: Could not load model from {MODEL_PATH}: {e}")
 
@@ -62,6 +67,7 @@ if MODEL_PATH.exists():
 class ClaimRequest(BaseModel):
     text: str
     language: Optional[str] = None
+    translate_to_english: Optional[bool] = True
 
 
 class WordLookupRequest(BaseModel):
@@ -204,6 +210,13 @@ def get_examples() -> List[Dict[str, Any]]:
     return SAMPLE_CLAIMS
 
 
+@app.get("/api/examples/{language}")
+def get_examples_by_language(language: str) -> List[Dict[str, Any]]:
+    if language == "all":
+        return SAMPLE_CLAIMS
+    return [e for e in SAMPLE_CLAIMS if e.get("language") == language]
+
+
 @app.get("/api/sample-files")
 def get_sample_files() -> List[Dict[str, Any]]:
     files = []
@@ -248,6 +261,7 @@ def lookup_word(req: WordLookupRequest) -> Dict[str, Any]:
     return lookup_token_meaning(req.word, language=req.language)
 
 
+@app.post("/api/translate")
 @app.post("/api/translate-text")
 def handle_translate_text(req: TranslateTextRequest) -> Dict[str, Any]:
     if not req.text.strip():
@@ -262,15 +276,29 @@ def predict_claim(req: ClaimRequest) -> Dict[str, Any]:
     if not req.text.strip():
         raise HTTPException(status_code=400, detail="Empty text provided.")
 
-    exp = explainer.explain(req.text, language=req.language)
-    return {
-        "text": exp["text"],
-        "label": exp["label"],
-        "confidence": exp["confidence"],
-        "misinformation_risk_score": exp["misinformation_risk_score"],
-        "slang_count": len(exp["slang_matches"]),
-        "summary": exp["summary"],
-    }
+    if bilingual_explainer and req.translate_to_english:
+        bilingual_res = bilingual_explainer.explain_bilingual(req.text, source_lang=req.language, translate_to_english=True)
+        return {
+            "text": req.text,
+            "translated_text": bilingual_res["translated_text"],
+            "label": bilingual_res["label"],
+            "confidence": bilingual_res["confidence"],
+            "misinformation_risk_score": bilingual_res["misinformation_risk_score"],
+            "slang_count": len(bilingual_res["slang_matches"]),
+            "summary": bilingual_res["summary"],
+            "is_translated": bilingual_res["is_translated"],
+        }
+    else:
+        exp = explainer.explain(req.text, language=req.language)
+        return {
+            "text": exp["text"],
+            "label": exp["label"],
+            "confidence": exp["confidence"],
+            "misinformation_risk_score": exp["misinformation_risk_score"],
+            "slang_count": len(exp["slang_matches"]),
+            "summary": exp["summary"],
+            "is_translated": False,
+        }
 
 
 @app.post("/api/explain")
@@ -280,10 +308,26 @@ def explain_claim(req: ClaimRequest) -> Dict[str, Any]:
     if not req.text.strip():
         raise HTTPException(status_code=400, detail="Empty text provided.")
 
-    exp = explainer.explain(req.text, language=req.language)
-    html_repr = explainer.render_html(exp)
-    exp["html"] = html_repr
-    return exp
+    if bilingual_explainer and req.translate_to_english:
+        bilingual_res = bilingual_explainer.explain_bilingual(
+            req.text,
+            source_lang=req.language,
+            translate_to_english=True,
+        )
+        html_repr = explainer.render_html(bilingual_res["original_explanation"])
+        bilingual_res["html"] = html_repr
+        bilingual_res["text"] = bilingual_res["original_text"]
+        bilingual_res["token_attributions"] = bilingual_res["original_explanation"]["token_attributions"]
+        bilingual_res["translated_attributions"] = bilingual_res["translated_explanation"]["token_attributions"]
+        return bilingual_res
+    else:
+        exp = explainer.explain(req.text, language=req.language)
+        html_repr = explainer.render_html(exp)
+        exp["html"] = html_repr
+        exp["is_translated"] = False
+        exp["translated_text"] = exp["text"]
+        exp["translated_attributions"] = []
+        return exp
 
 
 @app.post("/api/upload-file")
@@ -330,8 +374,8 @@ def index() -> str:
         :root {
             --bg-canvas: #050811;
             --bg-surface: #0a0f1d;
-            --bg-card: rgba(14, 22, 41, 0.75);
-            --border-subtle: rgba(99, 102, 241, 0.15);
+            --bg-card: rgba(14, 22, 41, 0.78);
+            --border-subtle: rgba(99, 102, 241, 0.18);
             --border-glow: rgba(56, 189, 248, 0.4);
             
             --brand-cyan: #06b6d4;
@@ -374,7 +418,7 @@ def index() -> str:
         .glow-2 { top: 200px; right: -150px; background: rgba(168, 85, 247, 0.25); }
 
         .container {
-            max-width: 1360px; margin: 0 auto; padding: 24px 24px 60px;
+            max-width: 1380px; margin: 0 auto; padding: 24px 24px 60px;
             position: relative; z-index: 1;
         }
 
@@ -409,7 +453,7 @@ def index() -> str:
         }
 
         .subtitle {
-            color: var(--text-muted); font-size: 15px; max-width: 840px;
+            color: var(--text-muted); font-size: 15px; max-width: 860px;
             margin: 0 auto; font-weight: 400;
         }
 
@@ -439,10 +483,10 @@ def index() -> str:
         }
 
         .main-grid {
-            display: grid; grid-template-columns: 1fr 1.18fr; gap: 24px;
+            display: grid; grid-template-columns: 1fr 1.25fr; gap: 24px;
         }
 
-        @media (max-width: 1024px) { .main-grid { grid-template-columns: 1fr; } }
+        @media (max-width: 1060px) { .main-grid { grid-template-columns: 1fr; } }
 
         .glass-card {
             background: var(--bg-card);
@@ -549,6 +593,16 @@ def index() -> str:
 
         .btn-speak:hover {
             background: rgba(56, 189, 248, 0.25); color: #ffffff; border-color: #38bdf8;
+        }
+
+        .translation-toggle-bar {
+            display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+            background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(56, 189, 248, 0.2);
+            padding: 8px 14px; border-radius: 12px; font-size: 13px; font-weight: 600;
+        }
+
+        .translation-toggle-bar input[type="checkbox"] {
+            accent-color: #38bdf8; width: 16px; height: 16px; cursor: pointer;
         }
 
         textarea {
@@ -716,6 +770,17 @@ def index() -> str:
             height: 100%; border-radius: 9999px; transition: width 0.7s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
+        .translated-claim-card {
+            background: rgba(6, 182, 212, 0.07); border: 1px solid rgba(56, 189, 248, 0.3);
+            border-radius: 14px; padding: 14px 18px; margin-bottom: 18px;
+        }
+
+        .translated-claim-header {
+            display: flex; justify-content: space-between; align-items: center;
+            font-size: 11px; font-weight: 800; text-transform: uppercase; color: #38bdf8;
+            margin-bottom: 6px;
+        }
+
         .heatmap-box {
             background: rgba(5, 8, 17, 0.65); border: 1px solid rgba(255, 255, 255, 0.08);
             border-radius: 14px; padding: 18px; margin-bottom: 20px;
@@ -812,7 +877,8 @@ def index() -> str:
 
         .slang-gloss { font-size: 13px; color: #94a3b8; margin-top: 4px; }
 
-        .faithfulness-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .faithfulness-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+        @media (max-width: 768px) { .faithfulness-grid { grid-template-columns: repeat(2, 1fr); } }
 
         .faith-stat {
             background: rgba(5, 8, 17, 0.6); border: 1px solid rgba(255, 255, 255, 0.08);
@@ -833,7 +899,7 @@ def index() -> str:
                 <div class="live-dot"></div>
                 <span>VERITAS AI INTELLIGENCE LAB</span>
                 <span style="color:rgba(255,255,255,0.3);">|</span>
-                <span>4 LANGUAGES ACTIVE (EN, HI, TE, DE)</span>
+                <span>ARGOS & GOOGLE NEURAL PIPELINE ACTIVE</span>
             </div>
             <h1>Explainable Multilingual Misinformation Detection</h1>
             <p class="subtitle">
@@ -887,6 +953,14 @@ def index() -> str:
                     </button>
                 </div>
 
+                <!-- Translation Pipeline Toggle -->
+                <div class="translation-toggle-bar">
+                    <input type="checkbox" id="chkTranslateToEnglish" checked>
+                    <label for="chkTranslateToEnglish" style="cursor:pointer; color:#e2e8f0;">
+                        Translate to English for cross-lingual verification & dual heatmaps
+                    </label>
+                </div>
+
                 <textarea id="claimInput" placeholder="Enter, paste, or click 'Voice Input' to speak naturally in Hindi, Telugu, German, or English..."></textarea>
 
                 <button class="btn-analyze" id="btnAnalyze" onclick="analyzeClaim()">
@@ -916,7 +990,7 @@ def index() -> str:
             <div class="glass-card">
                 <div class="card-header">
                     <div class="card-title">🌐 Live Multilingual Text Translator</div>
-                    <span style="font-size:12px; color:#38bdf8; font-weight:700;">Bidirectional • Hindi • Telugu • German • English</span>
+                    <span style="font-size:12px; color:#38bdf8; font-weight:700;">Google & Argos Neural • Bidirectional Hindi • Telugu • German • English</span>
                 </div>
 
                 <div class="presets-label">Quick-try translation presets:</div>
@@ -935,8 +1009,8 @@ def index() -> str:
                     <div class="trans-box">
                         <div class="trans-bar-top">
                             <select class="select-lang" id="srcLangSelect" onchange="executeTranslation()">
-                                <option value="en" selected>🇬🇧 English (Source)</option>
-                                <option value="auto">🌐 Auto-Detect</option>
+                                <option value="auto" selected>🌐 Auto-Detect</option>
+                                <option value="en">🇬🇧 English</option>
                                 <option value="de">🇩🇪 German (Deutsch)</option>
                                 <option value="hi">🇮🇳 Hindi (हिन्दी)</option>
                                 <option value="te">🇮🇳 Telugu (తెలుగు)</option>
@@ -950,7 +1024,7 @@ def index() -> str:
                                 </button>
                             </div>
                         </div>
-                        <textarea id="transInput" placeholder="Type, paste, or speak any English text here (e.g. 'water', 'hello', or full sentences)..."></textarea>
+                        <textarea id="transInput" placeholder="Type, paste, or speak text here in Hindi, Telugu, German, or English..."></textarea>
                     </div>
 
                     <!-- Swap Button -->
@@ -960,8 +1034,8 @@ def index() -> str:
                     <div class="trans-box">
                         <div class="trans-bar-top">
                             <select class="select-lang" id="tgtLangSelect" onchange="executeTranslation()">
-                                <option value="de" selected>🇩🇪 German (Deutsch)</option>
-                                <option value="en">🇬🇧 English</option>
+                                <option value="en" selected>🇬🇧 English</option>
+                                <option value="de">🇩🇪 German (Deutsch)</option>
                                 <option value="hi">🇮🇳 Hindi (हिन्दी)</option>
                                 <option value="te">🇮🇳 Telugu (తెలుగు)</option>
                             </select>
@@ -978,9 +1052,12 @@ def index() -> str:
                     </div>
                 </div>
 
-                <button class="btn-analyze" id="btnRunTranslate" onclick="executeTranslation()" style="margin-bottom:16px;">
-                    <span>🌐 Translate Now</span>
-                </button>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+                    <button class="btn-analyze" id="btnRunTranslate" onclick="executeTranslation()" style="max-width:280px;">
+                        <span>🌐 Translate Now</span>
+                    </button>
+                    <div id="transEngineBadge" style="font-size:12px; color:#38bdf8; font-weight:700;"></div>
+                </div>
 
                 <!-- Translation Credibility & Slang Badge -->
                 <div id="transCredibilityBox" style="display:none;"></div>
@@ -1185,17 +1262,19 @@ def index() -> str:
             const tgt = document.getElementById('tgtLangSelect').value;
             const outBox = document.getElementById('transOutput');
             const credBox = document.getElementById('transCredibilityBox');
+            const badge = document.getElementById('transEngineBadge');
 
             if (!text) {
                 outBox.innerText = 'Translation will appear here instantly...';
                 credBox.style.display = 'none';
+                if (badge) badge.innerText = '';
                 return;
             }
 
             outBox.innerText = 'Translating...';
 
             try {
-                const res = await fetch('/api/translate-text', {
+                const res = await fetch('/api/translate', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ text, source_lang: src, target_lang: tgt })
@@ -1204,6 +1283,11 @@ def index() -> str:
                 if (!res.ok) throw new Error('Translation failed');
                 const data = await res.json();
                 outBox.innerText = data.translated_text;
+
+                if (badge) {
+                    const engineLabel = data.engine === 'google_neural' ? '⚡ Google Neural' : (data.engine === 'argos_neural' ? '🛡️ Argos Neural' : '📖 Verified Lexicon');
+                    badge.innerText = `Engine: ${engineLabel} | Conf: ${Math.round((data.confidence || 0.95) * 100)}%`;
+                }
 
                 // Slang & Misinformation Warning
                 if (data.detected_slang && data.detected_slang.length > 0) {
@@ -1330,7 +1414,6 @@ def index() -> str:
             const btn = document.getElementById('btnAnalyzeFile');
             const rawText = document.getElementById('fileRawTextInput').value.trim();
             const docCard = document.getElementById('docResultsCard');
-            const docBody = document.getElementById('docResultsBody');
 
             btn.disabled = true;
             btn.innerHTML = '<span>⏳ Translating German to English & auditing claims...</span>';
@@ -1506,6 +1589,8 @@ def index() -> str:
 
             const btn = document.getElementById('btnAnalyze');
             const statusTag = document.getElementById('statusTag');
+            const translateToggle = document.getElementById('chkTranslateToEnglish').checked;
+
             btn.disabled = true;
             btn.innerHTML = '<span>⏳ Analyzing text & attributions...</span>';
             statusTag.innerText = 'Processing...';
@@ -1514,7 +1599,11 @@ def index() -> str:
                 const res = await fetch('/api/explain', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ text, language: currentLang === 'all' ? null : currentLang })
+                    body: JSON.stringify({
+                        text,
+                        language: currentLang === 'all' ? null : currentLang,
+                        translate_to_english: translateToggle
+                    })
                 });
 
                 if (!res.ok) throw new Error('Analysis failed');
@@ -1584,7 +1673,7 @@ def index() -> str:
             const riskPct = Math.round(data.misinformation_risk_score * 100);
             const confPct = Math.round(data.confidence * 100);
 
-            // Heatmap tokens
+            // 1. Original Heatmap tokens
             let tokensHtml = '';
             data.token_attributions.forEach((t, idx) => {
                 const w = t.normalized_weight || 0;
@@ -1605,6 +1694,45 @@ def index() -> str:
                 const transPreview = t.meaning_info && t.meaning_info.translation ? ` | English: "${t.meaning_info.translation}"` : '';
                 tokensHtml += `<span class="token-tag" onclick="selectWord(${idx})" style="background:${bg}; color:${color};" title="Click to inspect & pronounce: ${t.token}${transPreview}">${t.token}</span> `;
             });
+
+            // 2. Cross-Lingual Translated Heatmap (if translated)
+            let transHeatmapHtml = '';
+            if (data.is_translated && data.translated_attributions && data.translated_attributions.length > 0) {
+                let transTokensHtml = '';
+                data.translated_attributions.forEach((t) => {
+                    const w = t.normalized_weight || 0;
+                    let bg, color;
+                    if (w > 0.05) {
+                        const alpha = Math.min(Math.abs(w) * 0.75 + 0.15, 0.9);
+                        bg = `rgba(244, 63, 94, ${alpha})`;
+                        color = alpha > 0.45 ? '#ffffff' : '#fecdd3';
+                    } else if (w < -0.05) {
+                        const alpha = Math.min(Math.abs(w) * 0.75 + 0.15, 0.9);
+                        bg = `rgba(16, 185, 129, ${alpha})`;
+                        color = alpha > 0.45 ? '#ffffff' : '#a7f3d0';
+                    } else {
+                        bg = 'rgba(255, 255, 255, 0.06)';
+                        color = '#94a3b8';
+                    }
+                    transTokensHtml += `<span class="token-tag" style="background:${bg}; color:${color}; cursor:default;">${t.token}</span> `;
+                });
+
+                transHeatmapHtml = `
+                    <div class="translated-claim-card">
+                        <div class="translated-claim-header">
+                            <span>🌐 Cross-Lingual English Translation (via ${data.translation_engine || 'neural'} • ${Math.round((data.translation_confidence || 0.95) * 100)}% Conf)</span>
+                            <button class="btn-speak" style="padding:2px 8px; font-size:11px;" onclick="speakText('${data.translated_text.replace(/'/g, "\\'")}', 'en-US')">🔊 Speak</button>
+                        </div>
+                        <div style="font-size:14px; font-weight:600; color:#e2e8f0; margin-bottom:10px;">${data.translated_text}</div>
+                        <div class="section-tag" style="margin-bottom:6px;">
+                            <span>Cross-Lingual Token Attribution (English)</span>
+                        </div>
+                        <div class="heatmap-content" style="font-size:14px; line-height:2.2;">
+                            ${transTokensHtml}
+                        </div>
+                    </div>
+                `;
+            }
 
             // Slang items
             let slangHtml = '';
@@ -1629,7 +1757,8 @@ def index() -> str:
             const faith = data.faithfulness || {};
             const d1 = faith.deletion_drop_top_1 !== undefined ? (faith.deletion_drop_top_1 > 0 ? '+' : '') + faith.deletion_drop_top_1.toFixed(3) : 'N/A';
             const d3 = faith.deletion_drop_top_3 !== undefined ? (faith.deletion_drop_top_3 > 0 ? '+' : '') + faith.deletion_drop_top_3.toFixed(3) : 'N/A';
-            const d5 = faith.deletion_drop_top_5 !== undefined ? (faith.deletion_drop_top_5 > 0 ? '+' : '') + faith.deletion_drop_top_5.toFixed(3) : 'N/A';
+            const dTrans = faith.translated_deletion_drop_top_3 !== undefined ? (faith.translated_deletion_drop_top_3 > 0 ? '+' : '') + faith.translated_deletion_drop_top_3.toFixed(3) : 'N/A';
+            const suffTrans = faith.translated_sufficiency_top_3 !== undefined ? faith.translated_sufficiency_top_3.toFixed(3) : 'N/A';
 
             body.innerHTML = `
                 <div class="verdict-banner ${bannerClass}">
@@ -1657,9 +1786,11 @@ def index() -> str:
                     </div>
                 </div>
 
+                ${transHeatmapHtml}
+
                 <div class="heatmap-box">
                     <div class="section-tag">
-                        <span>Token Attribution Heatmap</span>
+                        <span>Original Token Attribution Heatmap</span>
                         <span class="interactive-hint">👆 Click any word for English translation & audio pronunciation</span>
                     </div>
                     <div class="heatmap-content">
@@ -1681,20 +1812,24 @@ def index() -> str:
 
                 <div>
                     <div class="section-tag">
-                        <span>Explanation Faithfulness (Deletion Drop Metric)</span>
+                        <span>Explanation Faithfulness & Sufficiency Metrics</span>
                     </div>
                     <div class="faithfulness-grid">
                         <div class="faith-stat">
                             <div class="faith-stat-val">${d1}</div>
-                            <div class="faith-stat-lbl">Top-1 Token Drop</div>
+                            <div class="faith-stat-lbl">Top-1 Drop (Orig)</div>
                         </div>
                         <div class="faith-stat">
                             <div class="faith-stat-val">${d3}</div>
-                            <div class="faith-stat-lbl">Top-3 Tokens Drop</div>
+                            <div class="faith-stat-lbl">Top-3 Drop (Orig)</div>
                         </div>
                         <div class="faith-stat">
-                            <div class="faith-stat-val">${d5}</div>
-                            <div class="faith-stat-lbl">Top-5 Tokens Drop</div>
+                            <div class="faith-stat-val">${dTrans}</div>
+                            <div class="faith-stat-lbl">Top-3 Drop (Trans)</div>
+                        </div>
+                        <div class="faith-stat">
+                            <div class="faith-stat-val">${suffTrans}</div>
+                            <div class="faith-stat-lbl">Sufficiency (Trans)</div>
                         </div>
                     </div>
                 </div>

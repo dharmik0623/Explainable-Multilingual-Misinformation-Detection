@@ -227,21 +227,25 @@ def parse_uploaded_file(file_bytes: bytes, filename: str) -> str:
 
 
 def translate_german_sentence_to_english(german_sentence: str) -> str:
-    """Translate German sentence into fluent English using comprehensive phrase and lexicon rules."""
+    """Translate German sentence into fluent English using neural engine with phrase & lexicon fallback."""
     text = german_sentence.strip()
     if not text:
         return ""
 
-    # Check for exact multi-word phrase matches first
+    from src.translation.translator import GLOBAL_TRANSLATOR
+
+    res = GLOBAL_TRANSLATOR.translate(text, source_lang="de", target_lang="en")
+    if res.get("translated_text"):
+        return res["translated_text"].strip()
+
+    # Rule-based fallback if offline
     translated = text
-    # Sort phrases by length descending to match longest phrases first
     multi_words = sorted([k for k in GERMAN_ENGLISH_LEXICON.keys() if " " in k], key=len, reverse=True)
     for phrase in multi_words:
         pattern = re.compile(re.escape(phrase), re.IGNORECASE)
-        replacement = GERMAN_ENGLISH_LEXICON[phrase]
+        replacement = GERMAN_ENGLISH_LEXICON[phrase].split("/")[0].strip()
         translated = pattern.sub(replacement, translated)
 
-    # Word-by-word translation for remaining words
     words = re.findall(r"[\w'-]+|[^\w\s]", translated)
     output_words = []
 
@@ -250,28 +254,25 @@ def translate_german_sentence_to_english(german_sentence: str) -> str:
         if re.match(r"^[^\w\s]+$", w):
             output_words.append(w)
         elif w_lower in GERMAN_ENGLISH_LEXICON:
-            eng = GERMAN_ENGLISH_LEXICON[w_lower]
-            # Preserve capitalization if original was capitalized
+            eng = GERMAN_ENGLISH_LEXICON[w_lower].split("/")[0].strip()
             if w.isupper():
                 eng = eng.upper()
             elif w[0].isupper() and len(w) > 1:
                 eng = eng.capitalize()
             output_words.append(eng)
         else:
-            # Check if token is in glossary or keep original
             gloss = lookup_token_meaning(w, language="de")
             if gloss.get("translation") and gloss["translation"] != w:
                 output_words.append(gloss["translation"])
             else:
                 output_words.append(w)
 
-    # Reconstruct sentence cleanly
     result = " ".join(output_words)
-    # Fix punctuation spacing (e.g. "word ." -> "word.")
     result = re.sub(r"\s+([.,!?;:])", r"\1", result)
     result = re.sub(r"([(\[{])\s+", r"\1", result)
     result = re.sub(r"\s+([)\]}])", r"\1", result)
     return result
+
 
 
 def analyze_and_translate_document(
